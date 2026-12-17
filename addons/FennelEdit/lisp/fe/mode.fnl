@@ -6,11 +6,10 @@
   (let [spec (or spec {})
         parent (and spec.parent (. mode.majors spec.parent))
         old (. mode.majors name)
-        m {: name :parent spec.parent :setup spec.setup :doc spec.doc
-           :font-lock spec.font-lock :comment spec.comment
-           :file (?. where :file) :line (?. where :line)
-           :hooks (if old old.hooks [])
-           :keymap (if old old.keymap (keymap.new))}]
+        m (collect [k v (pairs spec) &into {: name :file (?. where :file) :line (?. where :line)
+                                            :hooks (if old old.hooks [])
+                                            :keymap (if old old.keymap (keymap.new))}]
+            (when (and (not= k :hooks) (not= k :keymap)) (values k v)))]
     (set m.keymap.parent (and parent parent.keymap))
     (tset mode.majors name m)
     m))

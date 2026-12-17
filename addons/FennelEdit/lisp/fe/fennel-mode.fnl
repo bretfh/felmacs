@@ -74,6 +74,7 @@
     out))
 
 (define-major-mode fennel {:parent :prog :comment ";"
+                           :indent (fn [b line-start] (fennel-mode.indent b line-start))
                            :font-lock (fn [b from to] (fennel-mode.paint b from to))
                            :doc "Editing Fennel: syntax colors, eval and module reload."})
 (mode.auto "%.fnl$" :fennel)
@@ -82,22 +83,38 @@
   (let [(ok value) (pcall fennel.eval code (load.options (or b.file b.name)))]
     (editor.message (if ok (fennel.view value) (.. "|cffff6060" (tostring value) "|r")))))
 
+(local sexp (require :fe.sexp))
+
 (fn fennel-mode.sexp-before [b]
-  (let [before (b.text:sub 1 b.point)]
-    (if (before:match "[%)%]}]%s*$")
-        (do
-          (var depth 0)
-          (var pos b.point)
-          (var start nil)
-          (while (and (not start) (< 0 pos))
-            (let [c (b.text:sub pos pos)]
-              (if (c:match "[%)%]}]") (set depth (+ depth 1))
-                  (c:match "[%(%[{]") (set depth (- depth 1)))
-              (if (and (= depth 0) (c:match "[%(%[{]"))
-                  (set start pos)
-                  (set pos (- pos 1)))))
-          (b.text:sub (or start 1) b.point))
-        (or (before:match "[^%s%(%)%[%]{}]+$") ""))))
+  (let [start (sexp.backward b b.point)]
+    (if start (b.text:sub (+ start 1) b.point) "")))
+
+(local body-forms {})
+(each [s (string.gmatch "fn lambda λ let when unless do each for while case match case-try match-try collect icollect accumulate fcollect faccumulate macro macros with-open doto if-let when-let" "%S+")]
+  (tset body-forms s true))
+
+(fn body? [head]
+  (or (. body-forms head) (head:match "^def") (head:match "^with%-") (head:match "^define%-")))
+
+(fn column [b pos] (- pos (buffer.line-start b pos)))
+
+(fn fennel-mode.indent [b line-start]
+  (let [open (sexp.containing b line-start)]
+    (if (sexp.in-string? b line-start) nil
+        (not open) 0
+        (let [col (column b open)
+              text b.text]
+          (if (not= "(" (text:sub (+ open 1) (+ open 1)))
+              (+ col 1)
+              (let [head (text:match "^[^%s%(%)%[%]{}\";]+" (+ open 2))]
+                (if (not head) (+ col 1)
+                    (body? head) (+ col 2)
+                    (let [after (+ open 1 (length head))
+                          arg (text:find "%S" (+ after 1))]
+                      (if (and arg (< (- arg 1) (buffer.line-end b open))
+                               (not= ";" (text:sub arg arg)))
+                          (column b (- arg 1))
+                          (+ col 1))))))))))
 
 (defcommand eval-buffer [b]
   "Evaluate the whole buffer as Fennel; show the last value."

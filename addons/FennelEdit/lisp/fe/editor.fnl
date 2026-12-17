@@ -112,8 +112,10 @@
     (if (not c)
         (editor.message (.. "No command " (tostring name)))
         (do (when b (boundary b name))
+            (set editor.killing false)
             (let [(ok err) (xpcall (fn [] (c.f b n (unpack args 1 args.n))) trace)]
               (set editor.last-command name)
+              (set editor.last-killed editor.killing)
               (when (not ok) (editor.error err)))))))
 
 (fn arg-digit [chord]
@@ -165,8 +167,11 @@
         keys (table.concat editor.keys " ")]
     (if (keymap.keymap? found)
         (do (set editor.prefix (icollect [_ h (ipairs hits)] (when (keymap.keymap? h) h)))
-            (set editor.echo (.. keys "-")))
+            (set editor.echo (.. keys "-"))
+            (set editor.echo-prefix editor.echo))
         (do (set editor.prefix nil)
+            (when (and editor.echo-prefix (= editor.echo editor.echo-prefix)) (set editor.echo ""))
+            (set editor.echo-prefix nil)
             (set editor.keys [])
             (if editor.describing
                 (let [k editor.describing]

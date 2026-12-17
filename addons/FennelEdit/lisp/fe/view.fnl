@@ -19,9 +19,22 @@
 (local modifier-keys {:LCTRL true :RCTRL true :LSHIFT true :RSHIFT true
                       :LALT true :RALT true :LMETA true :RMETA true})
 
+(local shifted {"," "<" "." ">" "/" "?" ";" ":" "'" "\"" "[" "{" "]" "}" "\\" "|"
+                "-" "_" "=" "+" "`" "~" "1" "!" "2" "@" "3" "#" "4" "$" "5" "%"
+                "6" "^" "7" "&" "8" "*" "9" "(" "0" ")"})
+
+(fn view.chord [key ctrl alt shift]
+  (let [named (. names key)
+        letter (key:match "^%a$")
+        base (or named
+                 (and letter (key:lower))
+                 (and shift (. shifted key))
+                 key)
+        s (if (and shift (or named (and letter (or ctrl alt)))) "S-" "")]
+    (.. (if ctrl "C-" "") (if alt "M-" "") s base)))
+
 (fn chord [key]
-  (let [base (or (. names key) (if (key:match "^%a$") (key:lower) key))]
-    (.. (if (IsControlKeyDown) "C-" "") (if (IsAltKeyDown) "M-" "") base)))
+  (view.chord key (IsControlKeyDown) (IsAltKeyDown) (IsShiftKeyDown)))
 
 (fn note [c] (editor.note (.. c "*")))
 

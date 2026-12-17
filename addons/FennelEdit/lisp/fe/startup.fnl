@@ -6,7 +6,7 @@
 (local editor (require :fe.editor))
 (defmodule startup :fe.startup)
 
-(each [_ name (ipairs [:fe.minibuffer :fe.simple :fe.files :fe.buffers :fe.help
+(each [_ name (ipairs [:fe.minibuffer :fe.simple :fe.sexp :fe.indent :fe.files :fe.buffers :fe.help
                        :fe.fennel-mode :fe.view :fe.game :fe.desktop])]
   (require name))
 
