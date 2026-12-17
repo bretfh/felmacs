@@ -1,0 +1,4 @@
+## Interface: 16001
+## Title: Fennel Hello
+## Notes: Fennel compiled to Lua ahead of time; no compiler in the game
+hello.lua
