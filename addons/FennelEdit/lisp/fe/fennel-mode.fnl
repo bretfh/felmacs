@@ -1,6 +1,7 @@
 (import-macros {: defmodule : defcommand : define-major-mode : defkeys} :fe.macros)
 (local fennel (require :fennel))
 (local load (require :fe.load))
+(local buffer (require :fe.buffer))
 (local mode (require :fe.mode))
 (local editor (require :fe.editor))
 (defmodule fennel-mode :fe.fennel-mode
@@ -53,17 +54,27 @@
                 (set i (+ i (length word)))))))
       (values (table.concat out) str))))
 
-(fn fennel-mode.lines [lines upto]
-  (let [out []]
-    (var str false)
-    (for [i 1 (math.min upto (length lines))]
-      (let [(painted still) (fennel-mode.line (. lines i) str)]
+(fn fennel-mode.paint [b from to]
+  (buffer.sync b)
+  (let [cache (or b.caches.fennel (doto {:valid 0 :state {}} (->> (tset b.caches :fennel))))
+        out {}
+        last (math.min to (buffer.line-count b))]
+    (when (< cache.valid 1)
+      (tset cache.state 1 false)
+      (set cache.valid 1))
+    (for [i (+ cache.valid 1) from]
+      (let [(_ still) (fennel-mode.line (buffer.line-text b (- i 1)) (. cache.state (- i 1)))]
+        (tset cache.state i still)))
+    (set cache.valid (math.max cache.valid from))
+    (var str (. cache.state from))
+    (for [i from last]
+      (let [(painted still) (fennel-mode.line (buffer.line-text b i) str)]
         (tset out i painted)
         (set str still)))
     out))
 
 (define-major-mode fennel {:parent :prog :comment ";"
-                           :font-lock (fn [lines upto] (fennel-mode.lines lines upto))
+                           :font-lock (fn [b from to] (fennel-mode.paint b from to))
                            :doc "Editing Fennel: syntax colors, eval and module reload."})
 (mode.auto "%.fnl$" :fennel)
 

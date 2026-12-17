@@ -28,7 +28,7 @@
     (set b.file saved.file)
     (set b.point (math.min saved.point (length b.text)))
     (set b.mark saved.mark)
-    (set b.undo [])
+    (set b.undo [[]])
     (mode.set-major b saved.mode)
     (each [_ m (ipairs saved.minors)] (mode.minor b m true))
     (set b.modified saved.modified)

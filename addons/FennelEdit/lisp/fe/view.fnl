@@ -60,22 +60,19 @@
         b (shown)]
     (when (and w b (w.frame:IsShown))
       (let [n (ensure-rows w)
-            lines (buffer.lines b)
             (line col) (buffer.line-col b)
             top (let [t (or b.top 1)]
                   (if (< line t) line
                       (<= (+ t n) line) (+ (- line n) 1)
                       t))
             font-lock (mode.inherited b.mode :font-lock)
-            painted (if font-lock (font-lock lines (+ top n)) {})
+            painted (if font-lock (font-lock b top (+ top n -1)) {})
             (from to) (buffer.region b)]
         (set b.top top)
-        (var offset 0)
-        (for [i 1 (- top 1)]
-          (set offset (+ offset (length (. lines i)) 1)))
         (for [row 1 n]
           (let [i (+ top row -1)
-                text (. lines i)
+                text (buffer.line-text b i)
+                offset (buffer.line-offset b i)
                 fs (. w.lines row)
                 hl (. w.regions row)]
             (fs:SetText (if (not text) ""
@@ -87,8 +84,7 @@
                   (hl:SetPoint :TOPLEFT (x-of w a) (y-of row))
                   (hl:SetSize (math.max 2 (* (- z a) w.char-width)) line-height)
                   (hl:Show))
-                (hl:Hide))
-            (when text (set offset (+ offset (length text) 1)))))
+                (hl:Hide))))
         (w.cursor:ClearAllPoints)
         (w.cursor:SetPoint :TOPLEFT (x-of w col) (y-of (+ (- line top) 1)))
         (w.cursor:SetAlpha (if (w.input:HasFocus) 0.75 0.3))
@@ -128,6 +124,7 @@
         (if (= 1 (length text))
             (editor.key (if (= text " ") "SPC" text))
             (let [b editor.current]
+              (buffer.boundary b)
               (if b.minibuffer?
                   (buffer.insert b (text:gsub "\n" " "))
                   (buffer.insert b text))))))

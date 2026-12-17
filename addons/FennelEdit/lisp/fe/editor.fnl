@@ -9,6 +9,7 @@
 
 (defvar editor.message-log-max 400 "Lines kept in *Messages*.")
 (defvar editor.lossage-size 100 "Keys kept for C-h l.")
+(defvar editor.amalgamate 20 "Characters typed in a row that undo as one change.")
 
 (local unpack (or table.unpack _G.unpack))
 
@@ -30,7 +31,8 @@
               (doto (editor.create "*Messages*") (mode.set-major :messages)))
         lines (icollect [l (string.gmatch (.. b.text text "\n") "([^\n]*)\n")] l)
         drop (math.max 0 (- (length lines) editor.message-log-max))]
-    (set b.text (.. (table.concat lines "\n" (+ drop 1)) "\n"))
+    (set b.read-only false)
+    (buffer.reset b (.. (table.concat lines "\n" (+ drop 1)) "\n"))
     (set b.point (length b.text))
     (set b.read-only true)))
 
@@ -53,6 +55,7 @@
   b)
 
 (fn editor.kill [b]
+  (hook.run :kill-buffer b)
   (tset editor.buffers b.name nil)
   (set editor.order (icollect [_ n (ipairs editor.order)] (when (not= n b.name) n)))
   (when (= b editor.previous) (set editor.previous nil))
@@ -70,7 +73,6 @@
               b (editor.create unique (or (fs.read path) ""))]
           (set b.file path)
           (set b.modified false)
-          (set b.undo [])
           (mode.set-major b (mode.for-file path))
           (hook.run :find-file b)
           b))))
@@ -85,15 +87,50 @@
 (fn trace [err]
   (.. (tostring err) (if _G.debugstack (.. "\n" (_G.debugstack 3)) "")))
 
+(fn editor.numeric [raw]
+  (case raw
+    nil 1
+    :- -1
+    [k] k
+    n n))
+
+(fn boundary [b name]
+  (if (and (= name :self-insert) (= editor.last-command :self-insert)
+           (< (or editor.typed 0) editor.amalgamate))
+      (set editor.typed (+ (or editor.typed 0) 1))
+      (do (set editor.typed 1)
+          (buffer.boundary b))))
+
 (fn editor.run [name ...]
   (let [c (command.get name)
         b editor.current
+        raw (?. editor.arg :raw)
+        n (editor.numeric raw)
         args (doto [...] (tset :n (select "#" ...)))]
+    (set editor.arg nil)
+    (set editor.raw-arg raw)
     (if (not c)
         (editor.message (.. "No command " (tostring name)))
-        (let [(ok err) (xpcall (fn [] (c.f b (unpack args 1 args.n))) trace)]
-          (set editor.last-command name)
-          (when (not ok) (editor.error err))))))
+        (do (when b (boundary b name))
+            (let [(ok err) (xpcall (fn [] (c.f b n (unpack args 1 args.n))) trace)]
+              (set editor.last-command name)
+              (when (not ok) (editor.error err)))))))
+
+(fn arg-digit [chord]
+  (chord:match "^[CM]?%-?(%d)$"))
+
+(fn extend-arg [chord]
+  (let [arg editor.arg
+        digit (arg-digit chord)
+        d (and digit (tonumber digit))]
+    (if (and (= chord "-") (= :table (type arg.raw)))
+        (set arg.raw :-)
+        (set arg.raw (case arg.raw
+                       :- (- d)
+                       (where n (= :number (type n))) (if (< n 0) (- (* n 10) d) (+ (* n 10) d))
+                       _ (tonumber d))))
+    (table.insert arg.keys chord)
+    (set editor.echo (.. (table.concat arg.keys " ") "-"))))
 
 (fn printable? [chord]
   (or (= chord "SPC") (and (= 1 (length chord)) (not (chord:match "%c")))))
@@ -112,6 +149,14 @@
 
 (fn editor.key [chord]
   (editor.note chord)
+  (set editor.last-chord chord)
+  (if (and editor.arg (not editor.prefix) (not editor.describing)
+           (or (arg-digit chord) (and (= chord "-") (= :table (type editor.arg.raw)))))
+      (extend-arg chord)
+      (editor.dispatch chord))
+  (editor.changed))
+
+(fn editor.dispatch [chord]
   (table.insert editor.keys chord)
   (let [b editor.current
         hits (icollect [_ m (ipairs (or editor.prefix (editor.active-maps b)))]
@@ -129,7 +174,10 @@
                   (k keys found))
                 (= :string (type found)) (editor.run found)
                 (= :function (type found))
-                (let [(ok err) (xpcall (fn [] (found b)) trace)]
+                (let [n (editor.numeric (?. editor.arg :raw))
+                      _ (set editor.arg nil)
+                      _ (buffer.boundary b)
+                      (ok err) (xpcall (fn [] (found b n)) trace)]
                   (when (not ok) (editor.error err)))
                 (= chord "C-g") (editor.run :keyboard-quit)
                 (and (printable? chord) (= keys chord)) (editor.run :self-insert (if (= chord "SPC") " " chord))
@@ -138,8 +186,7 @@
                        (not= editor.last-command :previous-line)
                        editor.current)
               (set editor.current.goal-col nil))
-            (hook.run :post-command)))
-    (editor.changed)))
+            (hook.run :post-command)))))
 
 (fn editor.keys-in [keys]
   (each [_ k (ipairs (keymap.keys keys))]
@@ -148,11 +195,11 @@
 (fn editor.show [name text ?mode]
   (let [b (editor.create name)]
     (set b.read-only false)
-    (set b.text text)
     (set b.point 0)
+    (buffer.reset b text)
     (set b.top 1)
     (set b.modified false)
-    (set b.undo [])
+    (set b.undo [[]])
     (mode.set-major b (or ?mode :help))
     (set b.read-only true)
     (editor.switch b)
