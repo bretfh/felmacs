@@ -1,5 +1,5 @@
-(local (addon ns) ...)
-(local keymap (or ns.keymap {}))
+(import-macros {: defmodule} :fe.macros)
+(defmodule keymap :fe.keymap)
 
 (fn keymap.new [?parent] {:keymap? true :bindings {} :parent ?parent})
 
@@ -30,4 +30,4 @@
     (set m m.parent))
   found)
 
-(set ns.keymap keymap)
+keymap

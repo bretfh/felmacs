@@ -1,24 +1,28 @@
-(local (addon ns) ...)
-(local {: editor : mode} ns)
-(local desktop (or ns.desktop {}))
-(set ns.desktop desktop)
+(import-macros {: defmodule} :fe.macros)
+(local addon (require :fe.addon))
+(local mode (require :fe.mode))
+(local editor (require :fe.editor))
+(local fs (require :fe.fs))
+(local view (require :fe.view))
+(defmodule desktop :fe.desktop)
 
 (fn minors [b]
   (icollect [name on (pairs b.minor)] (when on name)))
 
 (fn desktop.save []
-  (set ns.db.desktop
+  (set addon.db.desktop
        {:current (and editor.current (not editor.current.minibuffer?) editor.current.name)
-        :open (and ns.window (ns.window.frame:IsShown) true)
+        :open (and view.window (view.window.frame:IsShown) true)
         :buffers (icollect [_ name (ipairs editor.order)]
                    (let [b (. editor.buffers name)]
-                     {:name b.name :file b.file :text b.text :point b.point :mark b.mark
-                      :mode b.mode :minors (minors b) :modified b.modified
-                      :read-only b.read-only}))}))
+                     (when (not= name "*Messages*")
+                       {:name b.name :file b.file :text b.text :point b.point :mark b.mark
+                        :mode b.mode :minors (minors b) :modified b.modified
+                        :read-only b.read-only})))}))
 
 (fn restore [saved]
   (let [b (editor.create saved.name)
-        disk (and saved.file (not saved.modified) (ns.fs.read saved.file))]
+        disk (and saved.file (not saved.modified) (fs.read saved.file))]
     (set b.read-only false)
     (set b.text (or disk saved.text))
     (set b.file saved.file)
@@ -31,10 +35,12 @@
     (set b.read-only saved.read-only)))
 
 (fn desktop.restore []
-  (let [d ns.db.desktop]
+  (let [d addon.db.desktop]
     (when d
       (each [_ saved (ipairs d.buffers)]
         (let [(ok err) (pcall restore saved)]
-          (when (not ok) (ns.say (.. "|cffff6060" saved.name ": " (tostring err) "|r")))))
+          (when (not ok) (editor.log (.. saved.name ": " (tostring err))))))
       (set editor.current (or (and d.current (editor.get d.current)) editor.current))
-      (when d.open (ns.open nil)))))
+      (when d.open (view.open nil)))))
+
+desktop

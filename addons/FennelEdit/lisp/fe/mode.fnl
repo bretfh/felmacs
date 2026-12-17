@@ -1,40 +1,47 @@
-(local (addon ns) ...)
-(local keymap ns.keymap)
-(local mode (or ns.mode {:majors {} :minors {} :auto-modes []}))
+(import-macros {: defmodule} :fe.macros)
+(local keymap (require :fe.keymap))
+(defmodule mode :fe.mode {:majors {} :minors {} :auto-modes []})
 
-(fn mode.define-major [name ?spec]
-  (let [spec (or ?spec {})
+(fn mode.define-major [name spec where]
+  (let [spec (or spec {})
         parent (and spec.parent (. mode.majors spec.parent))
         old (. mode.majors name)
         m {: name :parent spec.parent :setup spec.setup :doc spec.doc
+           :font-lock spec.font-lock :comment spec.comment
+           :file (?. where :file) :line (?. where :line)
            :hooks (if old old.hooks [])
            :keymap (if old old.keymap (keymap.new))}]
     (set m.keymap.parent (and parent parent.keymap))
     (tset mode.majors name m)
     m))
 
-(fn mode.define-minor [name ?spec]
-  (let [spec (or ?spec {})
+(fn mode.define-minor [name spec where]
+  (let [spec (or spec {})
         old (. mode.minors name)
-        m {: name :keymap (if old old.keymap (keymap.new)) :on spec.on :off spec.off :doc spec.doc}]
+        m {: name :keymap (if old old.keymap (keymap.new)) :on spec.on :off spec.off :doc spec.doc
+           :file (?. where :file) :line (?. where :line)}]
     (tset mode.minors name m)
     m))
 
 (fn mode.add-hook [name f]
   (table.insert (. mode.majors name :hooks) f))
 
-(fn chain [name]
+(fn mode.chain [name]
   (let [m (. mode.majors name)]
     (if (not m) []
-        (let [up (if m.parent (chain m.parent) [])]
+        (let [up (if m.parent (mode.chain m.parent) [])]
           (table.insert up m)
           up))))
+
+(fn mode.inherited [name field]
+  (accumulate [found nil _ m (ipairs (mode.chain name))]
+    (or (. m field) found)))
 
 (fn mode.set-major [b name]
   (assert (. mode.majors name) (.. "no major mode " (tostring name)))
   (set b.mode name)
   (set b.locals {})
-  (each [_ m (ipairs (chain name))]
+  (each [_ m (ipairs (mode.chain name))]
     (when m.setup (m.setup b)))
   (each [_ f (ipairs (. mode.majors name :hooks))]
     (f b)))
@@ -48,6 +55,8 @@
     on))
 
 (fn mode.auto [pattern name]
+  (set mode.auto-modes (icollect [_ entry (ipairs mode.auto-modes)]
+                         (when (not= (. entry 1) pattern) entry)))
   (table.insert mode.auto-modes [pattern name]))
 
 (fn mode.for-file [path]
@@ -62,7 +71,10 @@
     (table.insert maps (. mode.majors b.mode :keymap))
     maps))
 
-(fn mode.chain [name] (chain name))
-
 (mode.define-major :fundamental {:doc "The base mode: no special keys."})
-(set ns.mode mode)
+(mode.define-major :special {:doc "Read-only buffers made by commands: q leaves."})
+(mode.define-major :help {:parent :special :doc "Help text: q leaves."})
+(mode.define-major :messages {:parent :special :doc "Every message shown in the echo area, oldest first."})
+(mode.define-major :prog {:doc "The base for programming modes."})
+
+mode

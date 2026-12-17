@@ -1,9 +1,12 @@
-(local (addon ns) ...)
-(local {: editor : buffer : syntax} ns)
-(local view (or ns.view {}))
-(set ns.view view)
+(import-macros {: defmodule} :fe.macros)
+(local addon (require :fe.addon))
+(local buffer (require :fe.buffer))
+(local mode (require :fe.mode))
+(local editor (require :fe.editor))
+(local hook (require :fe.hook))
+(defmodule view :fe.view)
 
-(local font (.. "Interface\\AddOns\\" addon "\\fonts\\DejaVuSansMono.ttf"))
+(local font (.. "Interface\\AddOns\\" addon.name "\\fonts\\DejaVuSansMono.ttf"))
 (local size 13)
 (local line-height 16)
 (local pad 10)
@@ -20,10 +23,7 @@
   (let [base (or (. names key) (if (key:match "^%a$") (key:lower) key))]
     (.. (if (IsControlKeyDown) "C-" "") (if (IsAltKeyDown) "M-" "") base)))
 
-(fn note [c]
-  (when editor.lossage
-    (table.insert editor.lossage (.. c "*"))
-    (when (< 40 (length editor.lossage)) (table.remove editor.lossage 1))))
+(fn note [c] (editor.note (.. c "*")))
 
 (fn shown [] (or (and editor.minibuffer editor.minibuffer.return) editor.current))
 
@@ -49,14 +49,14 @@
         (tset w.regions i hl)))
     (each [i fs (ipairs w.lines)]
       (if (<= i n) (fs:Show) (do (fs:Hide) (: (. w.regions i) :Hide))))
-    (set ns.rows n)
+    (set editor.rows n)
     n))
 
 (fn x-of [w col] (+ pad (* col w.char-width)))
 (fn y-of [row] (- (- pad) (* (- row 1) line-height)))
 
 (fn render []
-  (let [w ns.window
+  (let [w view.window
         b (shown)]
     (when (and w b (w.frame:IsShown))
       (let [n (ensure-rows w)
@@ -66,7 +66,8 @@
                   (if (< line t) line
                       (<= (+ t n) line) (+ (- line n) 1)
                       t))
-            painted (if (= b.mode :fennel) (syntax.lines lines (+ top n)) {})
+            font-lock (mode.inherited b.mode :font-lock)
+            painted (if font-lock (font-lock lines (+ top n)) {})
             (from to) (buffer.region b)]
         (set b.top top)
         (var offset 0)
@@ -78,7 +79,7 @@
                 fs (. w.lines row)
                 hl (. w.regions row)]
             (fs:SetText (if (not text) ""
-                            (or (. painted i) (syntax.plain text))))
+                            (or (. painted i) (.. "|cffd8dee9" (pick-values 1 (text:gsub "|" "||")) "|r"))))
             (if (and from text (< from (+ offset (length text) 1)) (< offset to))
                 (let [a (math.max 0 (- from offset))
                       z (math.min (+ (length text) 1) (- to offset))]
@@ -114,8 +115,8 @@
           (if (or editor.prefix editor.minibuffer editor.describing)
               (do (set editor.prefix nil) (set editor.keys []) (editor.key "C-g"))
               (self:ClearFocus))
-          (do (set ns.window.handled true)
-              (C_Timer.After 0 (fn [] (set ns.window.handled false)))
+          (do (set view.window.handled true)
+              (C_Timer.After 0 (fn [] (set view.window.handled false)))
               (editor.key c)))
       (render))))
 
@@ -123,7 +124,7 @@
   (let [text (self:GetText)]
     (when (not= text "")
       (self:SetText "")
-      (when (and user (not ns.window.handled))
+      (when (and user (not view.window.handled))
         (if (= 1 (length text))
             (editor.key (if (= text " ") "SPC" text))
             (let [b editor.current]
@@ -183,24 +184,26 @@
       (fs:SetPoint :BOTTOMLEFT pad y)
       (fs:SetPoint :RIGHT (- pad) 0)
       (fs:SetWordWrap false))
-    (set ns.window {: frame : input : mode : echo : cursor :lines [] :regions []
+    (set view.window {: frame : input : mode : echo : cursor :lines [] :regions []
                     :char-width (/ (math.max 1 (or (measure:GetStringWidth) 0)) 40)})
-    (when (< ns.window.char-width 2) (set ns.window.char-width 7.8))
-    (cursor:SetSize ns.window.char-width line-height)
+    (when (< view.window.char-width 2) (set view.window.char-width 7.8))
+    (cursor:SetSize view.window.char-width line-height)
     (frame:Hide)
-    ns.window))
+    view.window))
 
-(tset editor.listeners :view (fn [] (view.render)))
+(hook.add :changed :view (fn [] (view.render)))
+(hook.add :message :view (fn [] (view.render)))
 
-(fn window [] (or ns.window (make-window)))
+(fn window [] (or view.window (make-window)))
 
-(fn ns.open [path]
+(fn view.open [path]
   (let [w (window)]
-    (when path (editor.switch (editor.visit (ns.fs.normalize path))))
+    (when path (editor.switch (editor.visit ((. (require :fe.fs) :normalize) path))))
     (w.frame:Show)
     (render)
     (C_Timer.After 0 (fn [] (w.input:SetFocus) (render)))))
 
-(fn ns.toggle []
+(fn view.toggle []
   (let [w (window)]
-    (if (w.frame:IsShown) (w.frame:Hide) (ns.open nil))))
+    (if (w.frame:IsShown) (w.frame:Hide) (view.open nil))))
+view

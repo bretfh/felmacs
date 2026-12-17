@@ -1,5 +1,5 @@
-(local (addon ns) ...)
-(local buffer (or ns.buffer {}))
+(import-macros {: defmodule} :fe.macros)
+(defmodule buffer :fe.buffer)
 
 (fn buffer.new [name ?text]
   {: name :text (or ?text "") :point 0 :mark nil :file nil
@@ -110,4 +110,4 @@
       (set b.modified true)
       true)))
 
-(set ns.buffer buffer)
+buffer

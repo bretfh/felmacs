@@ -18,14 +18,7 @@ all:
 	    fennel --globals $(GLOBALS) --compile $$f > build/$$a/$$(basename $$f .fnl).lua || exit 1; \
 	  done; \
 	  if [ -d addons/$$a/lisp ]; then \
-	    { printf "local _, ns = ...\nns.lisp = {\n"; \
-	      for f in addons/$$a/lisp/*.fnl; do \
-	        printf "[\"%s\"] = [==[\n" $$(basename $$f .fnl); cat $$f; printf "]==],\n"; \
-	      done; printf "}\nns.compiled = {}\n"; \
-	      for f in addons/$$a/lisp/*.fnl; do \
-	        printf "ns.compiled[\"%s\"] = function(...)\n" $$(basename $$f .fnl); \
-	        fennel --globals $(GLOBALS) --compile $$f || exit 1; printf "\nend\n"; \
-	      done; } > build/$$a/lisp.lua || exit 1; \
+	    fennel tools/pkg.fnl addons/$$a/lisp build/$$a/lisp.lua "$(GLOBALS)" || exit 1; \
 	  fi; \
 	  if grep -qx 'fennel-wow.lua' addons/$$a/$$a.toc; then \
 	    cat wrap/head.lua $(FENNEL_LUA) wrap/tail.lua > build/$$a/fennel-wow.lua; \
@@ -33,7 +26,7 @@ all:
 	  fi; \
 	done
 	mkdir -p build/tools
-	for f in tools/*.fnl test/*.fnl; do fennel --compile $$f > build/tools/$$(basename $$f .fnl).lua || exit 1; done
+	for f in tools/sv.fnl test/*.fnl; do fennel --compile $$f > build/tools/$$(basename $$f .fnl).lua || exit 1; done
 
 test: all
 	rm -rf build/rt && mkdir -p build/rt/a/lib
@@ -42,7 +35,7 @@ test: all
 	lua build/tools/sv.lua push build/rt/sv.lua build/rt/a
 	lua build/tools/sv.lua pull build/rt/sv.lua build/rt/b
 	diff -r build/rt/a build/rt/b && echo "ok   sv push/pull round trip"
-	lua build/tools/wow.lua build build/rt/sv.lua
+	lua build/tools/wow.lua build build/rt/sv.lua load-test editor-test fennel-mode-test desktop-test view-test
 
 dev: all
 	mkdir -p "$(WOW_ADDONS)"
