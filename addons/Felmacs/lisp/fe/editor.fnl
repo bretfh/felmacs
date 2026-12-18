@@ -42,10 +42,15 @@
   (hook.run :message text))
 
 (fn editor.error [err]
-  (let [text (tostring err)]
+  (let [rec? (and (= :table (type err)) err.failure)
+        text (if rec? err.message (tostring err))]
     (editor.log text)
+    (when rec?
+      (each [_ f (ipairs err.frames)]
+        (editor.log (.. "  " (if f.source (.. f.source ":" (or f.line "?") " " (or f.name "")) (or f.text ""))))))
     (set editor.echo (.. "|cffff6060" (or (text:match "^[^\n]*") text) "|r"))
-    (hook.run :message editor.echo)))
+    (hook.run :message editor.echo)
+    (when (and rec? editor.on-error) (editor.on-error err))))
 
 (fn editor.switch [b]
   (when (and editor.current (not editor.current.minibuffer?))
@@ -88,7 +93,9 @@
     (hook.run :after-save b)))
 
 (fn trace [err]
-  (.. (tostring err) (if _G.debugstack (.. "\n" (_G.debugstack 3)) "")))
+  (if editor.handler
+      (editor.handler err)
+      (.. (tostring err) (if _G.debugstack (.. "\n" (_G.debugstack 3)) ""))))
 
 (fn editor.numeric [raw]
   (case raw
@@ -119,7 +126,9 @@
             (let [(ok err) (xpcall (fn [] (c.f b n (unpack args 1 args.n))) trace)]
               (set editor.last-command name)
               (set editor.last-killed editor.killing)
-              (when (not ok) (editor.error err)))))))
+              (when (not ok)
+                (when (= :table (type err)) (set err.command name))
+                (editor.error err)))))))
 
 (fn arg-digit [chord]
   (chord:match "^[CM]?%-?(%d)$"))

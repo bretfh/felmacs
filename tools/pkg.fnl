@@ -45,9 +45,9 @@
         (table.insert shipped (string.format "[%q] = %s," fs-path (long text)))
         (when (not (or (path:match "macros%.fnl$") (= path "/package.fnl")))
           (let [name (.. module-prefix (pick-values 1 (: (: (path:gsub "^/" "") :gsub "%.fnl$" "") :gsub "/" ".")))
-                code (fennel.compileString text (doto {:filename fs-path :useMetadata true}
+                code (fennel.compileString text (doto {:filename fs-path :useMetadata true :correlate true}
                                                   (tset :allowedGlobals opts.allowed)))]
-            (table.insert compiled (string.format "compiled[%q] = function(...)\n%s\nend" name code))))))
+            (table.insert compiled (string.format "compiled[%q] = %s" name (long code)))))))
     (values (table.concat shipped "\n") (table.concat compiled "\n"))))
 
 (case mode

@@ -31,7 +31,7 @@
           (when file (pick-values 1 (file:gsub "/" ".")))))))
 
 (fn load.options [path]
-  {:env load.env :filename path :useMetadata true :error-pinpoint ["|cffffff00" "|r|cffff6060"]})
+  {:env load.env :filename path :useMetadata true :correlate true :error-pinpoint ["|cffffff00" "|r|cffff6060"]})
 
 (fn load.run [path ...]
   (let [text (load.read path)]
@@ -45,20 +45,26 @@
     (tset addon.tables name t)
     t))
 
-(fn shipped [name]
-  (let [f (. addon.compiled name)]
+(fn load.compiled [name path]
+  (let [c (. addon.compiled name)
+        f (if (= :string (type c))
+              (assert (loadstring c (.. "@" path)))
+              c)]
     (setfenv f load.env)
-    (f name)))
+    f))
+
+(fn shipped [name path]
+  ((load.compiled name path) name))
 
 (fn evaluate [name path]
   (if (not (load.mine? path))
-      (if (. addon.compiled name) (shipped name) (load.run path name))
+      (if (. addon.compiled name) (shipped name path) (load.run path name))
       (let [(ok value) (pcall load.run path name)]
         (if ok value
             (. addon.compiled name)
             (do (print (.. "|cffff6060" path ": " (tostring value) "|r"))
                 (print (.. "|cffff6060" path ": yours failed, running the shipped one|r"))
-                (shipped name))
+                (shipped name path))
             (error value 0)))))
 
 (fn load.require [name]

@@ -78,8 +78,11 @@
 (mode.auto "%.fnl$" :fennel)
 
 (fn fennel-mode.eval [b code]
-  (let [(ok value) (pcall fennel.eval code (load.options (or b.file b.name)))]
-    (editor.message (if ok (fennel.view value) (.. "|cffff6060" (tostring value) "|r")))))
+  (let [(ok value) (xpcall (fn [] (fennel.eval code (load.options (or b.file b.name))))
+                           (fn [e] (if editor.handler (editor.handler e) e)))]
+    (if ok
+        (editor.message (fennel.view value))
+        (editor.error value))))
 
 (local sexp (require :fe.sexp))
 

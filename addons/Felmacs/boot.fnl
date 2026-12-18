@@ -26,7 +26,8 @@
 (fn loader [addon]
   (let [path "/lisp/fe/load.fnl"
         mine (. addon.db.files path)
-        shipped (. ns.compiled :fe.load)]
+        code (. ns.compiled :fe.load)
+        shipped (if (= :string (type code)) (assert (loadstring code (.. "@" path))) code)]
     (setfenv shipped addon.env)
     (if (not mine)
         (shipped :fe.load addon)

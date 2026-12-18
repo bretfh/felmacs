@@ -1,0 +1,56 @@
+(fn [{: check : req : host-debug}]
+  (local e (req :fe.editor))
+  (local buffer (req :fe.buffer))
+  (local command (req :fe.command))
+  (local debugger (req :fe.debugger))
+  (local fs (req :fe.fs))
+  (e.keys-in "C-x 1")
+  (local home (e.create "dbg"))
+  (e.switch home)
+
+  (command.define :broken (fn [b] (buffer.goto nil 1)) "Fail with a bug.")
+  (set debugger.lib host-debug)
+  (e.run :broken)
+  (let [bt e.current]
+    (check "a bug in a command opens *Backtrace*"
+           (and (= bt.name "*Backtrace*") (bt.text:find "attempt to index local 'b'")))
+    (check "frames name their Fennel file and line" (bt.text:find "/lisp/fe/buffer.fnl:16"))
+    (e.keys-in "M-< n n")
+    (e.keys-in "RET")
+    (check "RET shows the frame's locals" (and (bt.text:find "        b = nil") (bt.text:find "        pos = 1")))
+    (e.keys-in "e ( + SPC p o s SPC 4 1 ) RET")
+    (check "e evaluates with the frame's locals" (= e.echo "42"))
+    (e.keys-in "s")
+    (check "s goes to the frame's source line"
+           (and (= e.current.file "/lisp/fe/buffer.fnl") (= (buffer.line-of e.current e.current.point) 16))))
+  (e.keys-in "C-x b * B a c k t r a c e * RET c")
+  (check "c after an error says there is nothing to continue" (e.echo:find "Nothing to continue"))
+  (command.define :broken (fn [b] (e.message "fixed")) "Works now.")
+  (e.keys-in "r")
+  (check "r runs the failed command again" (= e.echo "fixed"))
+
+  (set debugger.lib nil)
+  (set _G.debugstack (fn [] "/lisp/fe/buffer.fnl:16: in function `goto'\n/lisp/fe/simple.fnl:12: in function <...>"))
+  (command.define :broken (fn [b] (buffer.goto nil 1)) "Fail with a bug.")
+  (e.switch home)
+  (e.run :broken)
+  (check "without a debug library, frames come from debugstack"
+         (and (= e.current.name "*Backtrace*") (e.current.text:find "/lisp/fe/simple.fnl:12")))
+  (set _G.debugstack (fn [] "[stack]"))
+  (e.keys-in "q")
+
+  (set home.read-only true)
+  (e.switch home)
+  (e.keys-in "x")
+  (check "an error meant for you does not open the debugger"
+         (and (= e.current home) (e.echo:find "read%-only")))
+  (set home.read-only false)
+
+  (e.keys-in "M-: ( d o SPC ( d e b u g ) SPC 1 ) RET")
+  (check "(debug) shows the stack at a breakpoint and goes on" (and (= e.current.name "*Backtrace*")
+                                                                     (e.current.text:find "at a breakpoint")))
+  (e.keys-in "q")
+  (e.keys-in "M-x t o g g l e - d e b u g RET")
+  (e.run :broken)
+  (check "toggle-debug-on-error turns it off" (and (not debugger.on-error) (not= e.current.name "*Backtrace*")))
+  (e.keys-in "M-x t o g g l e - d e b u g RET"))

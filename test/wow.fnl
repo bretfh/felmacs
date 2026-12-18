@@ -8,6 +8,7 @@
 (when sv-file
   ((assert (loadstring (read sv-file)))))
 
+(local host-debug debug)
 (local suites (icollect [_ name (ipairs tests)]
                 (assert (loadstring (read (.. build "/tools/" name ".lua")) name))))
 
@@ -51,7 +52,7 @@
 (local t {: check : printed? :fire w.fire :run-timers w.run-timers : key : typed
           :cancelled w.cancelled :hooked w.hooked
           :addon edit.addon :req edit.addon.env.require
-          :reloads (fn [] w.reloads)})
+          :reloads (fn [] w.reloads) : host-debug})
 
 (each [_ suite (ipairs suites)]
   (let [(ok err) (pcall (suite) t)]
