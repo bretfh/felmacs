@@ -31,9 +31,34 @@
   (let [g (tty.draw 6 30)
         line (table.concat (icollect [_ c (ipairs (. g.cells 1))] c.ch))]
     (check "split windows sit side by side" (= (line:sub 16 24) "(fn f [x]")))
-  (e.keys-in "C-x 1 M-x")
+  (let [g (tty.draw 6 30)
+        (key x y) (decode "\027[<0;19;2M")]
+    (check "terminal mouse reports decode to column and row"
+           (and (= key :mouse) (= x 19) (= y 2)))
+    (let [(_ col row) (decode "\027[M 3\034")]
+      (check "legacy terminal mouse bytes also decode" (and (= col x) (= row y))))
+    (tty.click g x y)
+    (check "a click in the second split selects its window and column"
+           (and (= 13 e.current.point) (= 15 (. (tty.draw 6 30) :layout 2 :x))
+                (= 19 (. (tty.draw 6 30) :cursor 2))))
+    (let [(_ release) (decode "\027[<0;19;2m")]
+      (check "mouse release does not move point twice" (not release))))
+  (e.keys-in "C-x 1")
+  (let [b e.current]
+    (buffer.reset b (.. "first\nsecond\nthird\n" (string.rep "x" 80)))
+    (set b.point 65)
+    (mode.minor b :display-line-numbers true)
+    (let [g (tty.draw 4 16)
+          hs (. g.layout 1 :window :hscroll)]
+      (tty.click g 6 2)
+      (check "mouse accounts for scroll and the line number gutter"
+             (and (> hs 0) (= b.point (+ 19 hs 3))))
+      (tty.click g 12 1)
+      (check "clicks beyond the end of a line clamp to that line" (= b.point 18))))
+  (e.keys-in "M-x")
   (let [screen (tty.text (tty.draw 12 40))]
     (check "the TTY keeps its modeline above the completion list"
            (screen:find "screen%.fnl[^\n]*\n Buffer%-menu%-delete"))
     (check "the minibuffer and its completions show at the bottom"
-           (and (screen:find "\nM%-x$") (screen:find "\n Buffer%-menu%-delete\n")))))
+           (and (screen:find "\nM%-x$") (screen:find "\n Buffer%-menu%-delete\n"))))
+  (e.keys-in "C-g"))

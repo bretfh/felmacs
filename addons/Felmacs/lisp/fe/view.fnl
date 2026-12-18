@@ -165,6 +165,9 @@
         x-of (fn [c] (+ slot.x (* (+ gutter (- c hs)) cw)))
         y-of (fn [row] (+ slot.y (* (- row 1) lh)))]
     (when (not editor.minibuffer) (if selected? (set b.top top) (set w.top top)))
+    (set slot.rows rows)
+    (set slot.gutter gutter)
+    (set slot.bar bar)
     (set w.hscroll hs)
     (when selected? (set editor.rows rows))
     (for [row 1 (math.max rows (length p.rows))]
@@ -284,6 +287,7 @@
             (pane-height hits shown start) (window.completions (- height pad echo-height pad)
                                                                f.line-height modeline-height)
             layout (window.layout pad pad (- width (* 2 pad)) pane-height)]
+        (set f.layout layout)
         (each [i slot (ipairs layout)]
           (draw-pane f (pane f i) slot focused?))
         (for [i (+ (length layout) 1) (length f.panes)]
@@ -292,9 +296,49 @@
         (sized f f.echo 12)
         (f.echo:SetText (let [m editor.minibuffer]
                           (if m
-                              (.. (theme.paint :minibuffer-prompt m.prompt) (theme.paint :default m.text)
-                                  "|cffffff00_|r")
+                              (.. (theme.paint :minibuffer-prompt m.prompt) (theme.paint :default (m.text:sub 1 m.point))
+                                  "|cffffff00_|r" (theme.paint :default (m.text:sub (+ 1 m.point))))
                               (pick-values 1 (editor.echo:gsub "\n" " ")))))))))
+
+;; Both renderers pass coordinates relative to the top left of the display.
+;; The completion strip and ghost text occupy cells but have no buffer offsets.
+(fn view.click [layout x y cw lh]
+  (when (and layout (not editor.minibuffer)
+             (or (not editor.overriding) (= editor.overriding suggest.active)))
+    (each [_ slot (ipairs layout)]
+      (when (and (<= slot.x x) (< x (+ slot.x slot.w))
+                 (<= slot.y y) (< y (+ slot.y (* slot.rows lh))))
+        (let [w slot.window
+              b w.buffer
+              line (+ (window.top w) (math.floor (/ (- y slot.y) lh)))
+              start (buffer.line-offset b line)
+              cell (- (math.floor (+ 0.5 (/ (- x slot.x) cw))) slot.gutter)
+              col (if (< cell 0) 0 (+ cell w.hscroll))
+              a (and (= w window.selected) (suggest.current b))
+              ghost (and a start (= start (buffer.line-start b)) (- (length (suggest.choice a)) (length a.prefix)))
+              offset (when start (+ start col))]
+          (when (not= line slot.bar)
+            (suggest.dismiss)
+            (window.select w)
+            (buffer.boundary b)
+            (set b.mark nil)
+            (set b.goal-col nil)
+            (set editor.last-command :mouse-set-point)
+            (buffer.goto b (if (not start) (buffer.size b)
+                               (math.min (buffer.line-end b start)
+                                         (if (and ghost (> offset b.point))
+                                             (math.max b.point (- offset ghost))
+                                             offset))))
+            (editor.changed)))))))
+
+(fn mouse-up [frame button]
+  (let [f view.frame]
+    (when (and (= button :LeftButton) f.click)
+      (set f.click nil)
+      (let [(x y) (_G.GetCursorPosition)
+            scale (frame:GetEffectiveScale)]
+        (view.click f.layout (- (/ x scale) (frame:GetLeft)) (- (frame:GetTop) (/ y scale))
+                    f.char-width f.line-height)))))
 
 (fn on-key [self key]
   (when (not (. modifier-keys key))
@@ -330,7 +374,18 @@
 
 
 (set view.render render)
-(set view.on-key on-key)
+;; Clients can report the same physical arrow through both EditBox scripts.
+;; Coalesce pairs only, leaving repeated presses from one script alone.
+(fn view.on-key [self key ?arrow]
+  (let [f view.frame]
+    (if (or (= key :LEFT) (= key :RIGHT) (= key :UP) (= key :DOWN))
+        (if (and (= key f.arrow-key) (not= ?arrow f.arrow-source))
+            (set f.arrow-key nil)
+            (do (set f.arrow-key key)
+                (set f.arrow-source ?arrow)
+                (C_Timer.After 0 (fn [] (set f.arrow-key nil)))
+                (on-key self key)))
+        (on-key self key))))
 (set view.on-text on-text)
 
 (fn minimize-button [frame]
@@ -371,9 +426,10 @@
     (frame:SetClampedToScreen true)
     (frame:EnableMouse true)
     (frame:RegisterForDrag :LeftButton)
-    (frame:SetScript :OnDragStart (fn [self] (self:StartMoving)))
+    (frame:SetScript :OnDragStart (fn [self] (set f.click nil) (self:StartMoving)))
     (frame:SetScript :OnDragStop (fn [self] (self:StopMovingOrSizing)))
-    (frame:SetScript :OnMouseDown (fn [] (input:SetFocus)))
+    (frame:SetScript :OnMouseDown (fn [_ button] (set f.click (= button :LeftButton)) (input:SetFocus)))
+    (frame:SetScript :OnMouseUp mouse-up)
     (frame:SetScript :OnSizeChanged (fn [] (view.render)))
     (frame:SetFrameStrata :DIALOG)
     (grip:SetSize 14 14)
@@ -390,6 +446,7 @@
     (input:SetSize 10 10)
     (input:SetPoint :BOTTOMRIGHT)
     (input:SetScript :OnKeyDown (fn [self key] (view.on-key self key)))
+    (input:SetScript :OnArrowPressed (fn [self key] (view.on-key self key true)))
     (input:SetScript :OnTextChanged (fn [self user] (view.on-text self user)))
     (input:SetScript :OnEscapePressed (fn []))
     (input:SetScript :OnEnterPressed (fn []))
@@ -423,7 +480,9 @@
 
 (fn view.open [path]
   (let [f (frame)]
-    (when path (editor.switch (editor.visit ((. (require :fe.fs) :normalize) path))))
+    (when path
+      (when editor.minibuffer ((. (require :fe.minibuffer) :exit)))
+      ((. (require :fe.files) :open) path))
     (window.ensure)
     (f.frame:Show)
     (render)

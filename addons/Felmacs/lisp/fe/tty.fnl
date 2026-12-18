@@ -81,6 +81,9 @@
         x0 (+ slot.x 1)
         y0 (+ slot.y 1)]
     (when (not editor.minibuffer) (if selected? (set b.top top) (set w.top top)))
+    (set slot.rows rows)
+    (set slot.gutter gutter)
+    (set slot.bar bar)
     (set w.hscroll hs)
     (when selected? (set editor.rows rows))
     (for [row 1 rows]
@@ -160,11 +163,15 @@
   (let [g (grid rows cols)
         (pane-rows hits shown start) (window.completions (- rows 1) 1 1)
         layout (window.layout 0 0 cols pane-rows)]
+    (set g.layout layout)
     (each [_ slot (ipairs layout)]
       (draw-pane g slot true))
     (draw-completions g pane-rows hits shown start)
     (draw-echo g)
     g))
+
+(fn tty.click [g x y]
+  (view.click g.layout (- x 1) (- y 1) 1 1))
 
 (fn tty.text [g]
   (table.concat (icollect [_ line (ipairs g.cells)]
@@ -222,7 +229,15 @@
                 (let [ps (table.concat params)
                       [p1 p2] (icollect [x (ps:gmatch "[^;]+")] x)
                       final (and f (string.char f))]
-                  (if (= final "Z") "S-TAB"
+                  (if (and (or (= final "M") (= final "m")) (= (ps:sub 1 1) "<"))
+                      (let [(x y) (ps:match "^<0;(%d+);(%d+)$")]
+                        (if (and x (= final "M")) (values :mouse (tonumber x) (tonumber y)) :mouse))
+                      ;; Older terminals can ignore SGR mode but still report
+                      ;; clicks. Consume the three bytes so they never get typed.
+                      (and (= final "M") (= ps ""))
+                      (let [button (next-byte) x (next-byte) y (next-byte)]
+                        (if (and (= button 32) x y) (values :mouse (- x 32) (- y 32)) :mouse))
+                      (= final "Z") "S-TAB"
                       (= final "~")
                       (with-mods (or (. tilde-keys p1) (.. "<" ps "~>")) p2)
                       (with-mods (or (. csi-keys final) (.. "<" (or final "?") ">")) p2))))

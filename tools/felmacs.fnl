@@ -115,11 +115,13 @@
     (let [stdin io.stdin
           next-byte (fn [] (let [c (stdin:read 1)] (and c (string.byte c))))
           step (fn []
-                 (let [(r c) (size)]
-                   (io.write (tty.ansi (tty.draw r c)))
-                   (io.flush))
-                 (let [chord (tty.decode next-byte)]
+                 (let [(r c) (size)
+                       g (tty.draw r c)
+                       _ (io.write (tty.ansi g))
+                       _ (io.flush)
+                       (chord x y) (tty.decode next-byte)]
                    (if (not chord) (set tty.quit true)
+                       (= chord :mouse) (when x (tty.click g x y))
                        (and (< 1 (length chord)) (not (chord:match "^[%z\1-\127]")))
                        (editor.run :self-insert chord)
                        (editor.key chord))
@@ -137,10 +139,10 @@
       (p:close)
       (assert saved "make run needs a terminal. Try make repl or --screen.")
       (os.execute "stty raw -echo < /dev/tty")
-      (io.write "\027[?1049h")
+      (io.write "\027[?1049h\027[?1006h\027[?1000h")
       (let [(ok err) (pcall (fn []
                               (while (not tty.quit) (step))))]
-        (io.write "\027[0m\027[?1049l")
+        (io.write "\027[?1000l\027[?1006l\027[0m\027[?1049l")
         (os.execute (.. "stty " saved " < /dev/tty"))
         (finish)
         (when (not ok) (io.stderr:write (.. (tostring err) "\n"))))))

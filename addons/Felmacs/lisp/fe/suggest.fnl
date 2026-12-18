@@ -13,7 +13,7 @@
   (set suggest.active nil))
 
 (define-minor-mode suggestions
-  {:doc "Preview completions while typing. Tab inserts, M-n/M-p cycle, C-g dismisses."
+  {:doc "Preview completions while typing. Tab inserts, C-n/C-p or arrows cycle, C-g dismisses."
    :off suggest.dismiss})
 (mode.add-hook :fennel (fn [b] (mode.minor b :suggestions true)) :suggestions)
 (hook.add :switch-buffer :suggestions suggest.dismiss)
@@ -49,8 +49,12 @@
     (suggest.dismiss)
     (when a (buffer.insert b (: (suggest.choice a) :sub (+ (length a.prefix) 1))))))
 
-(local keys (keymap.new))
-(defkeys keys "TAB" :suggestion-accept "C-g" :suggestion-dismiss
+(local single (keymap.new))
+(defkeys single "TAB" :suggestion-accept "C-g" :suggestion-dismiss)
+(local keys (keymap.new single))
+(defkeys keys
+  "<down>" :suggestion-next "<up>" :suggestion-previous
+  "C-n" :suggestion-next "C-p" :suggestion-previous
   "M-n" :suggestion-next "M-p" :suggestion-previous "S-TAB" :suggestion-previous)
 
 (fn code? [b]
@@ -70,7 +74,7 @@
         (let [hits (fm.completions b prefix true)]
           (when (and (. hits 1) (not= prefix (. hits 1)))
             (let [a {:buffer b :text b.text :point b.point : prefix : hits :index 1
-                     :keymap keys :default (fn [] false) :exit suggest.dismiss}]
+                     :keymap (if (. hits 2) keys single) :default (fn [] false) :exit suggest.dismiss}]
               (set suggest.active a)
               (set editor.overriding a)
               (describe a)

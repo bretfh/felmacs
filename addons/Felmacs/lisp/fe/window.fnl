@@ -2,7 +2,7 @@
 (local buffer (require :fe.buffer))
 (local editor (require :fe.editor))
 (local hook (require :fe.hook))
-(local fs (require :fe.fs))
+(local files (require :fe.files))
 (local minibuffer (require :fe.minibuffer))
 (defmodule window :fe.window {:root nil :selected nil})
 
@@ -212,9 +212,9 @@
   (minibuffer.read "Find file in other window: "
                    (fn [path]
                      (other-or-split)
-                     (editor.switch (editor.visit (fs.normalize path))))
-                   (. (require :fe.files) :complete)
-                   {:initial ((. (require :fe.files) :directory) b) :history :file}))
+                     (files.open path))
+                   files.complete
+                   {:initial (files.directory b) :history :file}))
 
 (fn scroll-other [lines]
   (let [w (window.other 1)]

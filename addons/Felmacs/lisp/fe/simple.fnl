@@ -484,6 +484,7 @@
   "C-a" :beginning-of-line "<home>" :beginning-of-line
   "C-e" :end-of-line "<end>" :end-of-line
   "M-f" :forward-word "M-b" :backward-word
+  "C-<right>" :forward-word "C-<left>" :backward-word
   "M-<" :beginning-of-buffer "M->" :end-of-buffer
   "C-d" :delete-char "<delete>" :delete-char "DEL" :delete-backward-char
   "RET" :newline

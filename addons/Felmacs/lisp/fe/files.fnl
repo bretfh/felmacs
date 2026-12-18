@@ -13,13 +13,20 @@
     (icollect [_ name (ipairs (fs.list dir))] (.. dir name))))
 
 (fn files.directory [b]
-  (let [dir (and b b.file (b.file:match "^(.*/)"))]
-    (or dir "/")))
+  (let [dir (and b b.dired-dir)]
+    (if dir (if (= dir "/") dir (.. dir "/"))
+        (or (and b b.file (b.file:match "^(.*/)")) "/"))))
+
+(fn files.open [path]
+  (let [name (fs.normalize path)]
+    (if (or (= name "/") (path:match "/$") (. (fs.list name) 1))
+        ((. (require :fe.dired) :open) name)
+        (editor.switch (editor.visit name)))))
 
 (defcommand find-file [b]
-  "Open a file from the fs, or a new one, in a buffer. Completion goes a directory at a time."
+  "Visit a file or open a directory in Dired. TAB descends into a directory."
   (minibuffer.read "Find file: "
-                   (fn [path] (editor.switch (editor.visit (fs.normalize path))))
+                   files.open
                    files.complete {:initial (files.directory b) :history :file}))
 
 (defkeys editor.global

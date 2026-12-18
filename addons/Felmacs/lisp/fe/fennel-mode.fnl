@@ -252,11 +252,12 @@
           (each [k (pairs space.compiler.macros)] (add k))
           (each [k (pairs load.env)] (add k))
           (each [k (pairs _G)] (add k))
+          (each [k (pairs specials)] (add k))
           (each [k (pairs fennel-syntax)] (add k))
           (when (not ?automatic)
             (each [word (b.text:gmatch "[^%s%(%)%[%]{}\"';,@`~]+")]
               (when (not= word prefix) (add word))))))
-    (doto out table.sort)))
+    (minibuffer.rank out prefix (when (not base) specials))))
 
 (defcommand completion-at-point [b]
   "Complete the symbol before point from the globals, module fields and words of the buffer."
@@ -274,7 +275,7 @@
     (if (= 0 (length hits)) (editor.message "No completions")
         (= 1 (length hits)) (finish (. hits 1))
         (< (length prefix) (length common)) (finish common)
-        (minibuffer.read "Complete: " finish (fn [] hits) {:initial prefix :require true}))))
+        (minibuffer.read "Complete: " finish (fn [] hits) {:initial prefix :require true :preferred specials}))))
 
 (fn fennel-mode.describe [value]
   (when (= :function (type value))

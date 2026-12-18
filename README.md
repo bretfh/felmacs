@@ -16,11 +16,12 @@ Unzip `felmacs-<version>.zip` into `World of Warcraft/_<client>_/Interface/AddOn
 - Drag the λ around the rim to move it. Felmacs remembers its position.
 - Click **−** beside the bottom-right resize grip to minimize. Reopening brings you back to the same buffer and prompt.
 - `/fnl (+ 1 2)` evaluates Fennel from chat.
-- Click the window to type; Esc gives the keys back to the game.
+- Click text to move point and focus that pane. Drag the WoW window to move it. Esc gives the keys back to the game.
+- The arrow keys move point. Ctrl with Left or Right moves by word.
 
 The keys are Emacs's. Some to start with:
 
-- `C-x C-f` opens a file and `C-x C-s` saves it.
+- `C-x C-f` opens a file or directory. `RET` opens directories in Dired and `TAB` descends into them. `C-x C-s` saves a file.
 - `M-x` runs a command by name.
 - `C-x C-e` evaluates the form before the cursor.
 - `C-c C-r` reloads the module in the current file.
@@ -140,11 +141,14 @@ source in the live namespace when loading them.
 In a Fennel buffer or the REPL, type `(editor.m`. The dim suffix previews
 the selection. The row below point lists alternatives, and the echo area
 shows the signature and first line of documentation when available.
+Fennel forms and short prefixes come first, so `se` suggests `set` ahead
+of `secretKey`. Click into another pane or press `C-g` to dismiss the preview.
 
 | Key | Action |
 | --- | --- |
 | `TAB` | Accept the preview, complete a short prefix, or indent |
-| `M-n` / `M-p` | Cycle while suggestions are visible |
+| `C-n` / `C-p` or ↓ / ↑ | Cycle through candidates in the prompt or inline |
+| `M-n` / `M-p` | Cycle inline candidates or browse prompt history |
 | `C-g` | Dismiss without changing the buffer |
 | `M-TAB` | Use the full completion picker |
 | `C-x C-e` / `C-M-x` | Evaluate an expression or definition and preview the result inline |

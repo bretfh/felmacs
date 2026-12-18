@@ -17,6 +17,27 @@
     (suggest.dismiss)
     (buffer.reset w text)
     (set w.point (length text)))
+  (reset "(local secretKey 1)\n(")
+  (e.keys-in "s e")
+  (let [a (suggest.current w)
+        point w.point]
+    (check "se ranks the language form set before secretKey"
+           (and a (= "set" (suggest.choice a))))
+    (e.keys-in "C-n")
+    (check "C-n cycles inline candidates without moving point"
+           (and (= a.index 2) (= point w.point)))
+    (e.keys-in "C-p <up>")
+    (check "up wraps to the last candidate" (= a.index (length a.hits)))
+    (e.keys-in "<down> TAB")
+    (check "down wraps back to the first candidate and Tab accepts it"
+           (= w.text "(local secretKey 1)\n(set")))
+  (reset "line one\n(editor.message-log-ma")
+  (e.key "x")
+  (e.key "DEL")
+  (let [a (suggest.current w)]
+    (e.key "<up>")
+    (check "a single candidate leaves ordinary arrow movement available"
+           (and a (= (length a.hits) 1) (= w.point 8) (not (suggest.current w)))))
   (reset "(editor.)")
   (e.keys-in "C-b m")
   (let [a (suggest.current w)

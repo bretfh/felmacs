@@ -12,6 +12,15 @@
          (let [m (minibuffer.matches "fo" ["xfoo" "foo" "fxo" "bar" "fob"])]
            (and (= (. m 1) "fob") (= (. m 2) "foo") (= (. m 3) "xfoo") (= (. m 4) "fxo") (= (length m) 4))))
 
+  (check "short exact-case prefixes rank before longer and fuzzy matches"
+         (let [m (minibuffer.matches "se" ["secretKey" "inset" "Set" "set" "data-set" "set"])]
+           (= "set secretKey Set data-set inset" (table.concat m " "))))
+  (let [choice []]
+    (minibuffer.read "Test: " (fn [s] (table.insert choice s))
+                     (fn [] ["set" "set-mode"]) {:initial "set" :require true})
+    (e.keys-in "<down> RET")
+    (check "a selected candidate wins over an exact typed match" (= "set-mode" (. choice 1))))
+
   (e.keys-in "C-s a l p")
   (check "C-s finds as you type" (and (= b.point 3) (e.echo:find "I%-search: alp")))
   (e.keys-in "C-s")
@@ -63,7 +72,22 @@
   (check "find-file starts in the buffer's directory" (= e.minibuffer.text "/"))
   (e.keys-in "l i s TAB")
   (check "and completes a directory at a time" (= e.minibuffer.text "/lisp/"))
-  (e.keys-in "C-g C-x b")
+  (e.keys-in "RET")
+  (check "find-file opens a completed directory in Dired"
+         (and (= e.current.mode :dired) (= e.current.dired-dir "/lisp") (not e.current.file)))
+  (e.keys-in "C-x C-f f e RET")
+  (check "find-file recognizes a directory without a trailing slash" (= e.current.dired-dir "/lisp/fe"))
+  (e.keys-in "C-x C-f C-a C-k / RET")
+  (check "find-file opens the root" (= e.current.dired-dir "/"))
+  (e.keys-in "C-x 4 f l i s TAB <down> RET")
+  (check "find-file in the other window opens the selected directory"
+         (and (= e.current.dired-dir "/lisp/wow") (= 2 (length (window.leaves)))))
+  (e.keys-in "C-x 1 C-x C-f C-a C-k / l i s TAB <down> TAB")
+  (check "Tab enters the selected directory to continue typing"
+         (= e.minibuffer.text "/lisp/wow/"))
+  (e.keys-in "C-g")
+  (e.switch b)
+  (e.keys-in "C-x b")
   (check "C-x b offers the previous buffer" (e.minibuffer.prompt:find "default"))
   (e.keys-in "C-g")
 

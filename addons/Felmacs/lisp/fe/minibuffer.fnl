@@ -8,7 +8,7 @@
 (defvar minibuffer.shown 8 "Completions listed under the prompt.")
 
 (define-major-mode minibuffer
-  {:doc "Reading an answer: RET accepts, TAB completes, C-n/C-p pick a completion, M-p/M-n go through history, C-g quits."})
+  {:doc "Reading an answer: RET accepts, TAB completes, C-n/C-p or arrows pick a completion, M-p/M-n go through history, C-g quits."})
 
 (fn minibuffer.read [prompt done ?complete ?opts]
   (let [opts (or ?opts {})
@@ -22,6 +22,7 @@
     (set mini.require opts.require)
     (set mini.done done)
     (set mini.complete ?complete)
+    (set mini.preferred opts.preferred)
     (set mini.history history)
     (set mini.history-at 0)
     (set mini.selected 1)
@@ -50,29 +51,58 @@
           (buffer.boundary mini.return)
           (mini.done value))))))
 
-(fn flex [text]
-  (.. "^.-" (table.concat (icollect [c (text:gmatch ".")] (pick-values 1 (c:gsub "%p" "%%%0"))) ".-")))
+(fn minibuffer.rank [hits text ?preferred]
+  ;; Keep unfiltered menus alphabetical. For a query, prefer exact spelling,
+  ;; language forms and the shortest remaining suffix in each match tier.
+  (if (= text "") (table.sort hits)
+      (let [scores {}]
+        (each [_ name (ipairs hits)]
+          (tset scores name
+                (if (= name text) 0
+                    (= (length name) (length text)) 1
+                    (and ?preferred (. ?preferred name)) 2
+                    (= (name:sub 1 (length text)) text) 3
+                    4)))
+        (table.sort hits
+                    (fn [a b]
+                      (if (not= (. scores a) (. scores b)) (< (. scores a) (. scores b))
+                          (not= (length a) (length b)) (< (length a) (length b))
+                          (< a b))))))
+  hits)
 
-(fn minibuffer.matches [text all]
+(fn in-order? [word query]
+  (var pos 0)
+  (var i 1)
+  (while (and pos (<= i (length query)))
+    (set pos (word:find (query:sub i i) (+ pos 1) true))
+    (set i (+ i 1)))
+  pos)
+
+(fn minibuffer.matches [text all ?preferred]
   (let [lower (text:lower)
         seen {}
         out []
-        tiers [(fn [c] (= lower (: (c:sub 1 (length lower)) :lower)))
-               (fn [c] (not= nil (: (c:lower) :find lower 1 true)))
-               (fn [c] (not= nil (: (c:lower) :find (flex lower))))]]
-    (each [_ tier (ipairs tiers)]
-      (let [hits (icollect [_ c (ipairs all)] (when (and (not (. seen c)) (tier c)) c))]
-        (table.sort hits)
-        (each [_ c (ipairs hits)]
-          (tset seen c true)
-          (table.insert out c))))
+        tiers [[] [] [] []]]
+    (each [_ c (ipairs all)]
+      (when (not (. seen c))
+        (tset seen c true)
+        (let [word (c:lower)
+              at (word:find lower 1 true)
+              tier (if (= at 1) 1
+                       (and at (: (word:sub (- at 1) (- at 1)) :match "%W")) 2
+                       at 3
+                       (in-order? word lower) 4)]
+          (when tier (table.insert (. tiers tier) c)))))
+    (each [_ hits (ipairs tiers)]
+      (each [_ c (ipairs (minibuffer.rank hits text ?preferred))]
+        (table.insert out c)))
     out))
 
 (fn minibuffer.candidates [mini]
   (when mini.complete
     (when (not= mini.cached-text mini.text)
       (set mini.cached-text mini.text)
-      (set mini.cached (minibuffer.matches mini.text (or (mini.complete mini.text) [])))
+      (set mini.cached (minibuffer.matches mini.text (or (mini.complete mini.text) []) mini.preferred))
       (set mini.selected 1)
       (set mini.moved false))
     mini.cached))
@@ -86,6 +116,7 @@
 
 (fn set-text [b text]
   (set b.text text)
+  (set b.moved false)
   (buffer.goto b (length text)))
 
 (defcommand minibuffer-complete [b]
@@ -93,6 +124,7 @@
   (let [hits (minibuffer.candidates b)]
     (if (not hits) nil
         (= 0 (length hits)) (editor.message "No match")
+        b.moved (set-text b (. hits b.selected))
         (let [prefixed (icollect [_ c (ipairs hits)]
                          (when (= (b.text:lower) (: (c:sub 1 (length b.text)) :lower)) c))
               prefix (if (< 0 (length prefixed)) (common-prefix prefixed) (. hits b.selected))]
@@ -101,14 +133,12 @@
           (when (= 1 (length hits)) (set-text b (. hits 1)))))))
 
 (defcommand exit-minibuffer [b]
-  "Accept the answer: the highlighted completion when this prompt needs one of them or you moved to it, else the text as typed. A choice ending in / is entered, not accepted."
+  "Accept the selected completion, or the typed answer when no choice is required."
   (let [hits (minibuffer.candidates b)
         choice (and hits (. hits b.selected))
         exact (and hits (accumulate [hit false _ c (ipairs hits)] (or hit (= c b.text))))]
-    (if (and choice (not exact) (or b.moved (and b.require (not= b.text ""))))
-        (if (choice:match "/$")
-            (do (set-text b choice) (set b.moved false))
-            (minibuffer.exit choice))
+    (if (and choice (or b.moved (and b.require (not exact) (not= b.text ""))))
+        (minibuffer.exit choice)
         (and b.require hits (not exact) (not= b.text ""))
         (editor.message "No match")
         (minibuffer.exit b.text))))
