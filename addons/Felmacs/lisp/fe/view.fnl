@@ -9,7 +9,6 @@
 (local theme (require :fe.theme))
 (local window (require :fe.window))
 (local sexp (require :fe.sexp))
-(local minibuffer (require :fe.minibuffer))
 (defmodule view :fe.view)
 
 (local font (.. "Interface\\AddOns\\" addon.name "\\fonts\\DejaVuSansMono.ttf"))
@@ -165,7 +164,7 @@
         parens (when (and selected? (. b.minor :show-paren)) (view.paren-pair b point))
         x-of (fn [c] (+ slot.x (* (+ gutter (- c hs)) cw)))
         y-of (fn [row] (+ slot.y (* (- row 1) lh)))]
-    (if selected? (set b.top top) (set w.top top))
+    (when (not editor.minibuffer) (if selected? (set b.top top) (set w.top top)))
     (set w.hscroll hs)
     (when selected? (set editor.rows rows))
     (for [row 1 (math.max rows (length p.rows))]
@@ -245,13 +244,9 @@
                                  (.. (modeline w b line col) (if (and selected? (not focused?)) "   click to type" ""))))
     (p.mode:Show)))
 
-(fn draw-completions [f width height]
+(fn draw-completions [f width y0 hits shown start]
   (let [m editor.minibuffer
-        hits (or (and m (minibuffer.candidates m)) [])
-        shown (math.min (length hits) minibuffer.shown)
-        lh f.line-height
-        start (math.max 1 (- (or (?. m :selected) 1) shown -1))
-        y0 (- height echo-height pad (* shown lh))]
+        lh f.line-height]
     (when (not f.list) (set f.list {:rows [] :bg (texture f.frame :OVERLAY) :sel (texture f.frame :OVERLAY)}))
     (if (< 0 shown)
         (do (color f.list.bg :completion)
@@ -286,12 +281,14 @@
       (let [width (or (f.frame:GetWidth) 720)
             height (or (f.frame:GetHeight) 480)
             focused? (f.input:HasFocus)
-            layout (window.layout pad pad (- width (* 2 pad)) (- height pad echo-height pad))]
+            (pane-height hits shown start) (window.completions (- height pad echo-height pad)
+                                                               f.line-height modeline-height)
+            layout (window.layout pad pad (- width (* 2 pad)) pane-height)]
         (each [i slot (ipairs layout)]
           (draw-pane f (pane f i) slot focused?))
         (for [i (+ (length layout) 1) (length f.panes)]
           (hide-pane (. f.panes i)))
-        (draw-completions f width height)
+        (draw-completions f width (+ pad pane-height) hits shown start)
         (sized f f.echo 12)
         (f.echo:SetText (let [m editor.minibuffer]
                           (if m

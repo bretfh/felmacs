@@ -29,6 +29,12 @@ When code breaks, `*Backtrace*` shows the stack, each frame with its file, line 
 
 Your files live in the game's saved data. `/init.fnl` runs at login. The editor's own source is at `/lisp/fe/`: change it, press `C-c C-r`, and it runs your version. Delete your copy to go back to the shipped one.
 
+Felmacs restores unsaved edits across logins. If an updated addon still shows
+old code in an open file, use `M-x stash-and-revert` in that buffer. It keeps
+your edits in a separate buffer (find it with `C-x b`) and rereads the file.
+In Dired, `s` means the file comes from the addon and `c` means you have a
+saved copy that takes precedence over the addon.
+
 ## Try it in a terminal
 
 With the [build dependencies](#build) installed, run `make repl` for a

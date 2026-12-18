@@ -17,10 +17,38 @@
     (key :X :C) (key :S :C) (run-timers)
     (check "C-x C-s from the window" (= (fs.read "/t.fnl") "(+ 1 1)"))
     (key :X :M) (run-timers)
+    (let [f (. (req :fe.view) :frame)
+          pane (. f.panes 1)
+          bg f.list.bg]
+      (check "WoW reserves a separate band below the modeline for M-x"
+             (and (bg:IsShown) (<= (+ pane.mode.offset-y pane.mode.height) bg.offset-y)
+                  (<= (+ pane.modebar.offset-y pane.modebar.height) bg.offset-y)
+                  (= bg.offset-y (. f.list.rows 1 :offset-y)))))
     (typed "undo")
     (check "the minibuffer reads typing" (= e.minibuffer.text "undo"))
     (key :ENTER) (run-timers)
     (check "M-x undo from the window" (= e.current.text ""))
+    (let [f (. (req :fe.view) :frame)
+          h (f.frame:GetHeight)
+          full (. f.panes 1 :modebar :offset-y)]
+      (check "accepting a completion hides the list" (not (f.list.bg:IsShown)))
+      (set f.frame.height 200)
+      (e.keys-in "C-x 2 M-x")
+      (let [lower (. f.panes 2)
+            shown (/ f.list.bg.height f.line-height)]
+        (check "short split panes limit the completion list without hiding the modeline"
+               (and (> shown 0) (< shown 8)
+                    (<= (+ lower.mode.offset-y lower.mode.height) f.list.bg.offset-y)
+                    (<= (+ (. lower.rows 1 :offset-y) f.line-height) lower.modebar.offset-y)))
+        (e.keys-in "C-n C-n C-n C-n C-n C-n C-n C-n")
+        (check "a clipped list scrolls to keep the selected completion visible"
+               (and (f.list.sel:IsShown)
+                    (= f.list.sel.offset-y (. f.list.rows shown :offset-y))
+                    (not (: (. f.list.rows (+ 1 shown)) :IsShown)))))
+      (set f.frame.height h)
+      (e.keys-in "C-g C-x 1")
+      (check "cancelling restores the full pane height"
+             (and (not (f.list.bg:IsShown)) (= full (. f.panes 1 :modebar :offset-y)))))
     (key :V :C)
     (set box.text " (pasted)")
     (box.scripts.OnTextChanged box true)

@@ -33,5 +33,7 @@
     (check "split windows sit side by side" (= (line:sub 16 24) "(fn f [x]")))
   (e.keys-in "C-x 1 M-x")
   (let [screen (tty.text (tty.draw 12 40))]
+    (check "the TTY keeps its modeline above the completion list"
+           (screen:find "screen%.fnl[^\n]*\n Buffer%-menu%-delete"))
     (check "the minibuffer and its completions show at the bottom"
            (and (screen:find "\nM%-x$") (screen:find "\n Buffer%-menu%-delete\n")))))

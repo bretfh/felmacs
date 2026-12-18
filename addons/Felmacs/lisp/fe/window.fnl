@@ -110,6 +110,29 @@
         i (accumulate [at 1 k w (ipairs leaves)] (if (= w window.selected) k at))]
     (. leaves (+ (% (+ i n -1) count) 1))))
 
+;; Leave at least one text row and a modeline in every pane. A vertical
+;; split needs enough space on both sides of its divider.
+(fn min-height [node leaf]
+  (if node.window? leaf
+      (let [[a b] node.children
+            top (min-height a leaf)
+            bottom (min-height b leaf)]
+        (if (= node.split :below)
+            (math.ceil (math.max (/ top node.ratio) (/ bottom (- 1 node.ratio))))
+            (math.max top bottom)))))
+
+(fn window.completions [height line-height modeline-height]
+  "Divide the space above the prompt between panes and the completion list."
+  (let [m editor.minibuffer
+        hits (and m (minibuffer.candidates m))]
+    (if (or (not hits) (= 0 (length hits)))
+        (values height [] 0 1)
+        (let [room (- height (min-height window.root (+ line-height modeline-height)))
+              capacity (math.max 0 (math.floor (/ room line-height)))
+              shown (math.min (length hits) minibuffer.shown capacity)
+              start (math.max 1 (+ 1 (- m.selected shown)))]
+          (values (- height (* shown line-height)) hits shown start)))))
+
 (fn window.layout [x y w h ?node ?out]
   (let [node (or ?node window.root)
         out (or ?out [])]

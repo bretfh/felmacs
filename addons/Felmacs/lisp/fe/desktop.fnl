@@ -36,7 +36,9 @@
     (mode.set-major b saved.mode)
     (each [_ m (ipairs saved.minors)] (mode.minor b m true))
     (set b.modified saved.modified)
-    (set b.read-only saved.read-only)))
+    (set b.read-only saved.read-only)
+    (when (= saved.mode :dired)
+      ((. (require :fe.dired) :restore) b))))
 
 (fn desktop.restore []
   (let [d addon.db.desktop]

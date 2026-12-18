@@ -30,6 +30,10 @@
         (fn o.Show [self] (set self.shown true))
         (fn o.Hide [self] (set self.shown false))
         (fn o.IsShown [self] self.shown)
+        (fn o.SetSize [self width height] (set self.width width) (set self.height height))
+        (fn o.SetPoint [self anchor parent relative x y]
+          (when (and (= anchor :TOPLEFT) (= relative :TOPLEFT))
+            (set self.offset-y (- y))))
         (fn o.GetHeight [self] self.height)
         (fn o.GetWidth [self] self.width)
         (fn o.SetFocus [self] (set self.focus true))

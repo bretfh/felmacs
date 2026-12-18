@@ -39,6 +39,12 @@
       (buffer.goto b (or (buffer.line-offset b (math.min (math.max line 2) (math.max 1 (length lines)))) 0))
       (buffer.goto b (math.min (+ b.point 4) (buffer.line-end b))))))
 
+(fn dired.restore [b]
+  ;; Older desktops saved only the name and a snapshot of the listing.
+  (set b.dired-dir (assert (b.name:match "^%*dired (/.*)%*$")))
+  (set b.dired-flags {})
+  (render b))
+
 (fn dired.open [dir]
   (let [dir (fs.normalize dir)
         dir (if (and (not= dir "/") (dir:match "/$")) (dir:sub 1 -2) dir)
@@ -144,6 +150,32 @@
                      (render b))
                    nil {}))
 
+(fn reread [b text]
+  (buffer.reset b text)
+  (set b.undo [[]])
+  (set b.modified false))
+
+(defcommand stash-and-revert [b]
+  "Keep unsaved edits in a separate buffer and reread the file without writing it."
+  (let [text (and b.file (fs.read b.file))]
+    (if (not text) (editor.message "No file to reread")
+        (not b.modified) (editor.run :revert-buffer)
+        (let [base (.. "*edits " b.file "*")]
+          (var name base)
+          (var n 1)
+          (while (editor.get name)
+            (set n (+ n 1))
+            (set name (.. base "<" n ">")))
+          (let [copy (editor.create name b.text)]
+            (mode.set-major copy b.mode)
+            (set copy.point b.point)
+            (set copy.mark b.mark)
+            (set copy.namespace b.namespace)
+            (set copy.undo b.undo)
+            (set copy.modified true)
+            (reread b text)
+            (editor.message (.. "Kept edits in " name " (C-x b)")))))))
+
 (defcommand revert-buffer [b]
   "Read the buffer again: a directory from the fs, or a file from disk when you have no changes."
   (if b.dired-dir
@@ -152,12 +184,12 @@
       ((. (require :fe.buffers) :render) b)
       b.menu-packages
       ((. (require :fe.package) :render) b)
-      (and b.file (not b.modified))
-      (do (set b.read-only false)
-          (buffer.reset b (or (fs.read b.file) ""))
-          (set b.modified false)
+      (and b.file b.modified)
+      (editor.message "Unsaved changes. M-x stash-and-revert keeps a copy.")
+      b.file
+      (do (reread b (or (fs.read b.file) ""))
           (editor.message (.. "Reverted " b.file)))
-      (editor.message "Nothing to revert, or unsaved changes")))
+      (editor.message "Nothing to revert")))
 
 (defcommand dired-next-line [b n]
   "Move to the next file."

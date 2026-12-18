@@ -5,7 +5,6 @@
 (local suggest (require :fe.suggest))
 (local theme (require :fe.theme))
 (local window (require :fe.window))
-(local minibuffer (require :fe.minibuffer))
 (local view (require :fe.view))
 (defmodule tty :fe.tty {:quit false})
 
@@ -81,7 +80,7 @@
         parens (when (and selected? (. b.minor :show-paren)) (view.paren-pair b point))
         x0 (+ slot.x 1)
         y0 (+ slot.y 1)]
-    (if selected? (set b.top top) (set w.top top))
+    (when (not editor.minibuffer) (if selected? (set b.top top) (set w.top top)))
     (set w.hscroll hs)
     (when selected? (set editor.rows rows))
     (for [row 1 rows]
@@ -148,25 +147,22 @@
             (set g.cursor [y (+ 1 (length m.prompt) m.point)]))
         (text g y 1 (pick-values 1 (: (tty.plain editor.echo) :gsub "\n" " ")) :default g.cols))))
 
-(fn draw-completions [g]
-  (let [m editor.minibuffer
-        hits (or (and m (minibuffer.candidates m)) [])
-        shown (math.min (length hits) minibuffer.shown (- g.rows 2))
-        start (math.max 1 (- (or (?. m :selected) 1) shown -1))]
-    (for [i 1 shown]
-      (let [y (+ (- g.rows shown) i -1)
-            k (+ start i -1)]
-        (for [c 1 g.cols] (put g y c " " nil (tty.color :completion)))
-        (text g y 2 (. hits k) :default (- g.cols 2))
-        (when (= k m.selected) (paint-bg g y 1 g.cols :region))))))
+(fn draw-completions [g pane-rows hits shown start]
+  (for [i 1 shown]
+    (let [y (+ pane-rows i)
+          k (+ start i -1)]
+      (paint-bg g y 1 g.cols :completion)
+      (text g y 2 (. hits k) :default (- g.cols 2))
+      (when (= k editor.minibuffer.selected) (paint-bg g y 1 g.cols :region)))))
 
 (fn tty.draw [rows cols]
   (window.ensure)
   (let [g (grid rows cols)
-        layout (window.layout 0 0 cols (- rows 1))]
+        (pane-rows hits shown start) (window.completions (- rows 1) 1 1)
+        layout (window.layout 0 0 cols pane-rows)]
     (each [_ slot (ipairs layout)]
       (draw-pane g slot true))
-    (draw-completions g)
+    (draw-completions g pane-rows hits shown start)
     (draw-echo g)
     g))
 
