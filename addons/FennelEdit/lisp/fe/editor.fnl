@@ -159,7 +159,22 @@
       (editor.dispatch chord))
   (editor.changed))
 
+(fn overridden [chord]
+  (let [o editor.overriding]
+    (when (and o (not editor.prefix) (not editor.describing))
+      (let [found (keymap.lookup o.keymap chord)]
+        (if (= :string (type found)) (do (editor.run found) true)
+            (o.default chord) true
+            (do (set editor.overriding nil)
+                (when o.exit (o.exit))
+                false))))))
+
 (fn editor.dispatch [chord]
+  (if (overridden chord)
+      (hook.run :post-command)
+      (editor.dispatch-normal chord)))
+
+(fn editor.dispatch-normal [chord]
   (table.insert editor.keys chord)
   (let [b editor.current
         hits (icollect [_ m (ipairs (or editor.prefix (editor.active-maps b)))]

@@ -78,11 +78,11 @@
 
 (defcommand describe-function [b]
   "Read a command name and show its documentation and where it is defined."
-  (minibuffer.read "Describe command: " help.describe-command command.names))
+  (minibuffer.read "Describe command: " help.describe-command command.names {:require true :history :command}))
 
 (defcommand describe-variable [b]
   "Read a variable name and show its value and documentation."
-  (minibuffer.read "Describe variable: " help.describe-variable custom.names))
+  (minibuffer.read "Describe variable: " help.describe-variable custom.names {:require true :history :variable}))
 
 (defcommand set-variable [b]
   "Set a variable. An option keeps its new value across logins."
@@ -94,7 +94,7 @@
                                               value (fennel.eval text {:env (. (require :fe.load) :env)})]
                                           (custom.set name value)
                                           (editor.message (.. name " is " (fennel.view value)))))))
-                   custom.names))
+                   custom.names {:require true :history :variable}))
 
 (defcommand where-is [b]
   "Read a command name and list the keys that run it."
@@ -104,7 +104,7 @@
                        (editor.message (if (< 0 (length keys))
                                            (.. name " is on " (table.concat keys ", "))
                                            (.. name " is not on any key")))))
-                   command.names))
+                   command.names {:require true :history :command}))
 
 (defcommand apropos-command [b]
   "List the commands whose name or documentation contains a word."

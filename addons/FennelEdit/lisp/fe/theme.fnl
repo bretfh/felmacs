@@ -14,6 +14,7 @@
    :show-paren "7aa2f766" :line-number "4c5066" :line-number-current "c0c4d6"
    :modeline "292b3d" :modeline-text "d9def2" :modeline-inactive "1a1b26"
    :modeline-inactive-text "7f8c98" :minibuffer-prompt "7aa2f7" :truncation "7f8c98"
+   :isearch "e0af68aa" :lazy-highlight "7aa2f744" :completion "1e2030f2"
    :error "ff6060" :warning "ffcc00"})
 
 (theme.define :fe-light
@@ -23,6 +24,7 @@
    :show-paren "3060c055" :line-number "b0b4bc" :line-number-current "40444c"
    :modeline "d8dce4" :modeline-text "2e3440" :modeline-inactive "eceef2"
    :modeline-inactive-text "8a8f98" :minibuffer-prompt "3060c0" :truncation "9aa0aa"
+   :isearch "e0a040aa" :lazy-highlight "3060c033" :completion "ffffffee"
    :error "c62828" :warning "b07000"})
 
 (defcustom theme.name "fe-dark" "The color theme: a name in theme.themes." :type :string)
@@ -48,6 +50,7 @@
                          (do (custom.set "theme.name" name)
                              (editor.message (.. "Theme " name)))
                          (editor.message (.. "No theme " name))))
-                   (fn [] (doto (icollect [name (pairs theme.themes)] name) table.sort))))
+                   (fn [] (doto (icollect [name (pairs theme.themes)] name) table.sort))
+                   {:require true}))
 
 theme

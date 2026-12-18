@@ -8,7 +8,8 @@
   "Switch to a buffer by name, creating it if needed."
   (minibuffer.read "Switch to buffer: "
                    (fn [name] (editor.switch (or (editor.get name) (editor.create name))))
-                   (fn [] editor.order)))
+                   (fn [] editor.order)
+                   {:default (?. editor.previous :name) :history :buffer}))
 
 (defcommand list-buffers [b]
   "Show every buffer with its mode and file."

@@ -8,6 +8,7 @@
 (local theme (require :fe.theme))
 (local window (require :fe.window))
 (local sexp (require :fe.sexp))
+(local minibuffer (require :fe.minibuffer))
 (defmodule view :fe.view)
 
 (local font (.. "Interface\\AddOns\\" addon.name "\\fonts\\DejaVuSansMono.ttf"))
@@ -83,7 +84,7 @@
 
 (fn pane [f i]
   (or (. f.panes i)
-      (let [p {:rows [] :regions [] :hl (texture f.frame :BACKGROUND) :cursor (texture f.frame :OVERLAY)
+      (let [p {:rows [] :regions [] :marks [] :hl (texture f.frame :BACKGROUND) :cursor (texture f.frame :OVERLAY)
                :parens [(texture f.frame :ARTWORK) (texture f.frame :ARTWORK)]
                :modebar (texture f.frame :BORDER) :mode (text-string f)}]
         (tset f.panes i p)
@@ -92,6 +93,7 @@
 (fn hide-pane [p]
   (each [_ r (ipairs p.rows)] (r:Hide))
   (each [_ r (ipairs p.regions)] (r:Hide))
+  (each [_ r (ipairs p.marks)] (r:Hide))
   (each [_ t (ipairs [p.hl p.cursor p.modebar p.mode (. p.parens 1) (. p.parens 2)])] (t:Hide)))
 
 (fn row-of [f p i]
@@ -186,6 +188,25 @@
                             (region:Show))
                         (region:Hide)))
                   (region:Hide))))))
+    (var used 0)
+    (when (and selected? editor.highlight)
+      (let [first (buffer.line-offset b top)
+            last-line (math.min (+ top rows -1) (buffer.line-count b))
+            last (+ (buffer.line-offset b last-line) (length (buffer.line-text b last-line)))]
+        (each [_ [s e face] (ipairs (or (editor.highlight b first last) []))]
+          (for [l (math.max top (buffer.line-of b s)) (math.min last-line (buffer.line-of b (math.max s (- e 1))))]
+            (let [off (buffer.line-offset b l)
+                  len (length (buffer.line-text b l))
+                  a (math.max hs (- s off))
+                  z (math.min (+ hs text-cols) len (- e off))]
+              (when (< a z)
+                (set used (+ used 1))
+                (when (not (. p.marks used)) (tset p.marks used (texture f.frame :ARTWORK)))
+                (let [t (. p.marks used)]
+                  (color t face)
+                  (place t f (x-of a) (y-of (+ (- l top) 1)) (* (- z a) cw) lh)
+                  (t:Show))))))))
+    (for [i (+ used 1) (length p.marks)] (: (. p.marks i) :Hide))
     (if (and selected? (. b.minor :hl-line))
         (do (color p.hl :hl-line)
             (place p.hl f slot.x (y-of (+ (- line top) 1)) slot.w lh)
@@ -214,6 +235,37 @@
                                  (.. (modeline w b line col) (if (and selected? (not focused?)) "   click to type" ""))))
     (p.mode:Show)))
 
+(fn draw-completions [f width height]
+  (let [m editor.minibuffer
+        hits (or (and m (minibuffer.candidates m)) [])
+        shown (math.min (length hits) minibuffer.shown)
+        lh f.line-height
+        start (math.max 1 (- (or (?. m :selected) 1) shown -1))
+        y0 (- height echo-height pad (* shown lh))]
+    (when (not f.list) (set f.list {:rows [] :bg (texture f.frame :OVERLAY) :sel (texture f.frame :OVERLAY)}))
+    (if (< 0 shown)
+        (do (color f.list.bg :completion)
+            (place f.list.bg f pad y0 (- width (* 2 pad)) (* shown lh))
+            (f.list.bg:Show))
+        (f.list.bg:Hide))
+    (f.list.sel:Hide)
+    (for [i 1 (math.max shown (length f.list.rows))]
+      (when (not (. f.list.rows i))
+        (let [s (text-string f)]
+          (s:SetDrawLayer :OVERLAY 7)
+          (tset f.list.rows i s)))
+      (let [s (sized f (. f.list.rows i) view.font-size)
+            k (+ start i -1)]
+        (if (<= i shown)
+            (do (place s f (+ pad 4) (+ y0 (* (- i 1) lh)) (- width (* 2 pad) 8) lh)
+                (s:SetText (theme.paint :default (. hits k)))
+                (s:Show)
+                (when (= k m.selected)
+                  (color f.list.sel :region)
+                  (place f.list.sel f pad (+ y0 (* (- i 1) lh)) (- width (* 2 pad)) lh)
+                  (f.list.sel:Show)))
+            (s:Hide))))))
+
 (fn render []
   (let [f view.frame]
     (when (and f (f.frame:IsShown))
@@ -229,6 +281,7 @@
           (draw-pane f (pane f i) slot focused?))
         (for [i (+ (length layout) 1) (length f.panes)]
           (hide-pane (. f.panes i)))
+        (draw-completions f width height)
         (sized f f.echo 12)
         (f.echo:SetText (let [m editor.minibuffer]
                           (if m
@@ -246,7 +299,7 @@
           nil
           (= c "C-v") (note c)
           (= c "ESC")
-          (if (or editor.prefix editor.minibuffer editor.describing)
+          (if (or editor.prefix editor.minibuffer editor.describing editor.overriding)
               (do (set editor.prefix nil) (set editor.keys []) (editor.key "C-g"))
               (self:ClearFocus))
           (do (set view.frame.handled true)

@@ -190,7 +190,8 @@
                    (fn [path]
                      (other-or-split)
                      (editor.switch (editor.visit (fs.normalize path))))
-                   fs.paths))
+                   (. (require :fe.files) :complete)
+                   {:initial ((. (require :fe.files) :directory) b) :history :file}))
 
 (fn scroll-other [lines]
   (let [w (window.other 1)]

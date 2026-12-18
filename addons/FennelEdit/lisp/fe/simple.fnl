@@ -185,7 +185,7 @@
                      (fn [name]
                        (set editor.arg (when raw {:raw raw :keys []}))
                        (editor.run name))
-                     command.names)))
+                     command.names {:require true :history :command})))
 
 (fn word-end [b n]
   (let [point b.point]
