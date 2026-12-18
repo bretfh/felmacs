@@ -6,6 +6,7 @@
 (local fs (require :fe.fs))
 (local editor (require :fe.editor))
 (local minibuffer (require :fe.minibuffer))
+(local condition (require :fe.condition))
 (defmodule debugger :fe.debugger {:lib nil})
 
 (defcustom debugger.on-error true
@@ -75,7 +76,13 @@
 (fn render [b]
   (let [rec b.backtrace
         lines [(.. "Debugger entered" (if rec.breakpoint " at a breakpoint" "") ": " rec.message) ""]
-        at []]
+        at []
+        restarts (or rec.restarts (?. rec.error :restarts) [])]
+    (when (< 0 (length restarts))
+      (table.insert lines (if rec.live "Restarts (press the number):" "Restarts it offered (gone now, the stack has unwound):"))
+      (each [k r (ipairs restarts)]
+        (table.insert lines (string.format "  %d %s%s" k r.name (if r.doc (.. "  " r.doc) ""))))
+      (table.insert lines ""))
     (each [k f (ipairs rec.frames)]
       (table.insert lines (if f.source
                               (string.format "  %2d %-34s %s" k (.. f.source ":" (or f.line "?")) (or f.name ""))
@@ -160,6 +167,17 @@
           (editor.quit-window))
       (editor.message "Nothing to continue: this was an error, and its stack has unwound")))
 
+(defcommand backtrace-invoke-restart [b]
+  "Invoke the restart with the number of the key pressed. Only while the stack is alive (the terminal version)."
+  (let [rec b.backtrace
+        k (tonumber (editor.last-chord:match "(%d)$"))
+        r (and rec.live k (. rec.restarts k))]
+    (if (not r)
+        (editor.message (if rec.live "No restart with that number" "These restarts are gone: the stack has unwound"))
+        (do (set rec.chosen r)
+            (when editor.recursive (set editor.recursive.done true))
+            (editor.quit-window)))))
+
 (defcommand toggle-debug-on-error [b]
   "Turn opening *Backtrace* on failures on or off; the choice is kept."
   ((. (require :fe.custom) :set) "debugger.on-error" (not debugger.on-error))
@@ -172,6 +190,17 @@
     (when editor.recursive-edit
       (editor.recursive-edit))))
 
+(fn debugger.enter-live [c]
+  (when (and debugger.on-error editor.recursive-edit)
+    (let [rec (debugger.capture c 3)]
+      (set rec.live true)
+      (set rec.restarts (or c.restarts []))
+      (debugger.show rec)
+      (editor.recursive-edit)
+      (when rec.chosen
+        (condition.invoke-restart rec.chosen.name)))))
+
+(set condition.debugger (fn [c] (debugger.enter-live c)))
 (set editor.handler (fn [err] (debugger.capture err 3)))
 (set editor.on-error (fn [rec]
                        (when (and debugger.on-error (= :table (type rec)) rec.failure (debugger.bug? rec))
@@ -184,5 +213,8 @@
   "RET" :backtrace-toggle-locals "v" :backtrace-toggle-locals "s" :backtrace-goto-source
   "e" :backtrace-eval "r" :backtrace-retry "c" :backtrace-continue
   "n" :next-line "p" :previous-line)
+
+(for [d 1 9]
+  (defkeys (. mode.majors :backtrace :keymap) (tostring d) :backtrace-invoke-restart))
 
 debugger

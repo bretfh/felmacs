@@ -41,4 +41,56 @@
       (each [_ b (ipairs binds)] (table.insert out b))
       out)))
 
-{: defmodule : defcommand : defvar : defcustom : define-major-mode : define-minor-mode : defkeys}
+(fn spread [form items]
+  (each [_ x (ipairs items)] (table.insert form x))
+  form)
+
+(fn cond-fn [name] `(. (require :fe.condition) ,name))
+
+(fn unwind-protect [body ...]
+  `(,(cond-fn :protect) (fn [] ,body) (fn [] ,...)))
+
+(fn place [target]
+  (if (multi-sym? target)
+      (let [(tbl key) (split target)] [tbl key])
+      [`(. (require :fe.load) :env) (tostring target)]))
+
+(fn binding [bindings ...]
+  (let [saves (sequence)
+        sets []
+        restores []]
+    (for [i 1 (length bindings) 2]
+      (let [[tbl key] (place (. bindings i))
+            old (gensym :old)
+            t (gensym :tbl)]
+        (table.insert saves t)
+        (table.insert saves tbl)
+        (table.insert saves old)
+        (table.insert saves `(. ,t ,key))
+        (table.insert sets `(tset ,t ,key ,(. bindings (+ i 1))))
+        (table.insert restores `(tset ,t ,key ,old))))
+    (spread `(let ,saves)
+            (doto sets
+              (table.insert `(,(cond-fn :protect) (fn [] ,...) ,(spread `(fn []) restores)))))))
+
+(fn handler-bind [handlers ...]
+  (let [pairs-list []]
+    (for [i 1 (length handlers) 2]
+      (table.insert pairs-list `[,(. handlers i) ,(. handlers (+ i 1))]))
+    `(,(cond-fn :with-handlers) ,pairs-list (fn [] ,...))))
+
+(fn handler-case [body ...]
+  (let [clauses (icollect [_ clause (ipairs [...])]
+                  (let [[kind args & forms] clause]
+                    `[,kind ,(spread `(fn ,args) forms)]))]
+    `(,(cond-fn :handler-case) (fn [] ,body) ,clauses)))
+
+(fn restart-case [body ...]
+  (let [specs (icollect [_ clause (ipairs [...])]
+                (let [[name args & forms] clause
+                      doc (when (and (< 1 (length forms)) (= :string (type (. forms 1)))) (. forms 1))]
+                  `[,(tostring name) ,(spread `(fn ,args) forms) ,doc]))]
+    `(,(cond-fn :with-restarts) ,specs (fn [] ,body))))
+
+{: defmodule : defcommand : defvar : defcustom : define-major-mode : define-minor-mode : defkeys
+ : unwind-protect : binding : handler-bind : handler-case : restart-case}
