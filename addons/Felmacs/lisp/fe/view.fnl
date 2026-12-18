@@ -134,11 +134,10 @@
       hs))
 
 (fn modeline [w b line col]
-  (string.format " %s %s   (%s%s)   L%d C%d"
+  (string.format " %s %s   L%d C%d   (%s%s)"
                  (if b.read-only "%%" (if b.modified "**" "--"))
-                 b.name b.mode
-                 (table.concat (icollect [m on (pairs b.minor)] (when on (.. " " m))))
-                 line col))
+                 b.name line col b.mode
+                 (table.concat (icollect [m on (pairs b.minor)] (when on (.. " " m))))))
 
 (fn draw-pane [f p slot focused?]
   (let [w slot.window

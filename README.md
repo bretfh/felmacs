@@ -37,6 +37,7 @@ A package is a directory with a `package.fnl` manifest and Fennel modules. It bu
 
 Use `guix shell -m manifest.scm`, or have Fennel, Lua 5.1, make, zip and DejaVu Sans Mono installed.
 
+- `make run` runs Felmacs in your terminal, with no game (`ARGS="--keys 'C-x 3' --screen"` prints a screen instead).
 - `make test` runs the checks.
 - `make dev` installs into your game; set `WOW=` to the client's directory.
 - `make dist` builds the zip.

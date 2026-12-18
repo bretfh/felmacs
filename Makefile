@@ -13,7 +13,7 @@ SV = Felmacs
 SV_FILE = $(shell ls -t "$(WOW)"/WTF/Account/*/SavedVariables/$(SV).lua 2>/dev/null | head -1)
 RUNNING = pgrep -f "[W]ow.exe" >/dev/null
 
-.PHONY: all test dev dist pull push clean
+.PHONY: all test dev dist run pull push clean
 
 all:
 	rm -rf build
@@ -36,7 +36,7 @@ all:
 	  fennel tools/pkg.fnl package $$p build addons/Felmacs/lisp $(INTERFACE) || exit 1; \
 	done
 	mkdir -p build/tools
-	for f in tools/sv.fnl test/*.fnl; do fennel --compile $$f > build/tools/$$(basename $$f .fnl).lua || exit 1; done
+	for f in tools/sv.fnl tools/wow-stub.fnl tools/felmacs.fnl test/*.fnl; do fennel --compile $$f > build/tools/$$(basename $$f .fnl).lua || exit 1; done
 
 test: all
 	rm -rf build/rt && mkdir -p build/rt/a/lib
@@ -45,7 +45,7 @@ test: all
 	lua build/tools/sv.lua push build/rt/sv.lua build/rt/a
 	lua build/tools/sv.lua pull build/rt/sv.lua build/rt/b
 	diff -r build/rt/a build/rt/b/fs && echo "ok   sv push/pull round trip"
-	lua build/tools/wow.lua build build/rt/sv.lua load-test buffer-test editor-test simple-test search-test fennel-mode-test fennel-tools-test dired-test package-test window-test desktop-test view-test
+	lua build/tools/wow.lua build build/rt/sv.lua load-test buffer-test editor-test simple-test search-test fennel-mode-test fennel-tools-test dired-test package-test window-test tty-test desktop-test view-test
 
 dev: all
 	mkdir -p "$(WOW_ADDONS)"
@@ -58,6 +58,9 @@ dist: all
 	rm -f build/felmacs-$(VERSION).zip
 	cd build && zip -qr felmacs-$(VERSION).zip Felmacs Felmacs-*
 	@echo "build/felmacs-$(VERSION).zip: unzip into World of Warcraft/_<client>_/Interface/AddOns"
+
+run: all
+	@lua build/tools/felmacs.lua build $(ARGS)
 
 pull: all
 	lua build/tools/sv.lua pull "$(SV_FILE)" .
