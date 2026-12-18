@@ -31,7 +31,7 @@
           (when file (pick-values 1 (file:gsub "/" ".")))))))
 
 (fn load.options [path]
-  {:env load.env :filename path :error-pinpoint ["|cffffff00" "|r|cffff6060"]})
+  {:env load.env :filename path :useMetadata true :error-pinpoint ["|cffffff00" "|r|cffff6060"]})
 
 (fn load.run [path ...]
   (let [text (load.read path)]

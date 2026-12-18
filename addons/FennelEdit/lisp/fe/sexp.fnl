@@ -34,11 +34,14 @@
                   (. opening c) (do (table.insert stack (- i 1))
                                     (table.insert p.opens (- i 1)))
                   (. closing c) (let [o (table.remove stack)]
-                                  (when o
-                                    (tset p.match o (- i 1))
-                                    (tset p.match (- i 1) o)))))
+                                  (if o
+                                      (do (tset p.match o (- i 1))
+                                          (tset p.match (- i 1) o))
+                                      (when (not p.stray) (set p.stray (- i 1)))))))
             (set i (+ i 1)))
-          (when str (tset p.strings str n))
+          (when str
+            (tset p.strings str n)
+            (set p.unterminated str))
           (set b.sexp p)
           p))))
 
@@ -109,8 +112,8 @@
             (while (atom? (char p (- s 1))) (set s (- s 1)))
             s))))
 
-(fn sexp.containing [b pos]
-  (let [p (sexp.parse b)]
+(fn sexp.containing [b pos ?near]
+  (let [p (if ?near (sexp.near b pos) (sexp.parse b))]
     (accumulate [found nil _ o (ipairs p.opens)]
       (if (and (< o pos) (let [m (. p.match o)] (or (not m) (<= pos m))))
           o

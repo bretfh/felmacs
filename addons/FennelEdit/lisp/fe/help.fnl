@@ -163,6 +163,7 @@
   m   describe-mode       the modes of this buffer and their keys
   b   describe-bindings   every key active here
   w   where-is            which key runs a command?
+  o   describe-symbol     a command, variable or function: docs and where it is defined
   a   apropos-command     find commands by a word
   l   view-lossage        the last keys pressed
   e   view-echo-area-messages   *Messages*, errors in full

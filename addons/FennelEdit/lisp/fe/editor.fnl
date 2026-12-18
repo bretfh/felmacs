@@ -80,9 +80,11 @@
 
 (fn editor.save [b]
   (when b.file
+    (hook.run :before-save b)
     ((. (require :fe.fs) :write) b.file b.text)
     (set b.modified false)
-    (editor.message (.. "Wrote " b.file))
+    (editor.message (.. "Wrote " b.file (if b.save-warning (.. "; " b.save-warning) "")))
+    (set b.save-warning nil)
     (hook.run :after-save b)))
 
 (fn trace [err]
@@ -151,6 +153,7 @@
   (when (< editor.lossage-size (length editor.lossage)) (table.remove editor.lossage 1)))
 
 (fn editor.key [chord]
+  (set editor.echo-before editor.echo)
   (editor.note chord)
   (set editor.last-chord chord)
   (if (and editor.arg (not editor.prefix) (not editor.describing)

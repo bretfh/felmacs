@@ -34,7 +34,7 @@
     (table.insert out-lines (string.format "[%q] = %s," fs-path (long text)))
     (when (not (path:match "macros%.fnl$"))
       (let [name (pick-values 1 (: (module-name path) :gsub "/" "."))
-            code (fennel.compileString text {:filename fs-path :allowedGlobals allowed})]
+            code (fennel.compileString text {:filename fs-path :allowedGlobals allowed :useMetadata true})]
         (table.insert compiled (string.format "ns.compiled[%q] = function(...)\n%s\nend" name code))))))
 (table.insert out-lines "}")
 

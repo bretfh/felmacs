@@ -4,6 +4,8 @@
 (local buffer (require :fe.buffer))
 (local mode (require :fe.mode))
 (local editor (require :fe.editor))
+(local hook (require :fe.hook))
+(local minibuffer (require :fe.minibuffer))
 (defmodule fennel-mode :fe.fennel-mode)
 
 (local specials {})
@@ -69,7 +71,7 @@
         (set str still)))
     out))
 
-(define-major-mode fennel {:parent :prog :comment ";"
+(define-major-mode fennel {:parent :prog :comment ";" :eldoc :fennel
                            :indent (fn [b line-start] (fennel-mode.indent b line-start))
                            :font-lock (fn [b from to] (fennel-mode.paint b from to))
                            :doc "Editing Fennel: syntax colors, eval and module reload."})
@@ -85,12 +87,13 @@
   (let [start (sexp.backward b b.point)]
     (if start (b.text:sub (+ start 1) b.point) "")))
 
+(local fennel-syntax (fennel.syntax))
 (local body-forms {})
 (each [s (string.gmatch "fn lambda λ let when unless do each for while case match case-try match-try collect icollect accumulate fcollect faccumulate macro macros with-open doto if-let when-let" "%S+")]
   (tset body-forms s true))
 
 (fn body? [head]
-  (or (. body-forms head) (head:match "^def") (head:match "^with%-") (head:match "^define%-")))
+  (or (. body-forms head) (?. fennel-syntax head :body-form?) (head:match "^def") (head:match "^with%-") (head:match "^define%-")))
 
 (fn column [b pos] (- pos (buffer.line-start b pos)))
 
@@ -129,11 +132,161 @@
             (load.reload name)
             (editor.message (.. "Reloaded " name))))))
 
+(fn fennel-mode.resolve [name]
+  (when (and name (not= name ""))
+    (var value load.env)
+    (each [part (name:gmatch "[^%.:]+")]
+      (set value (when (= :table (type value)) (. value part))))
+    value))
+
+(fn fennel-mode.symbol-before [b ?pos]
+  (or (: (b.text:sub 1 (or ?pos b.point)) :match "[^%s%(%)%[%]{}\"';,@`~]+$") ""))
+
+(fn fennel-mode.symbol-at [b]
+  (let [before (fennel-mode.symbol-before b)
+        after (or (b.text:match "^[^%s%(%)%[%]{}\"';,@`~]+" (+ b.point 1)) "")]
+    (.. before after)))
+
+(defcommand eval-expression [b]
+  "Read a Fennel expression in the minibuffer and show its value."
+  (minibuffer.read "Eval: " (fn [code] (fennel-mode.eval b code)) nil {:history :eval}))
+
+(fn fennel-mode.defun-at [b]
+  (let [p (sexp.parse b)
+        outer (accumulate [found nil _ o (ipairs p.opens)]
+                (if (and (not found) (<= o b.point) (let [m (. p.match o)] (and m (< b.point (+ m 1)))))
+                    o
+                    found))]
+    (if outer
+        (values outer (+ (. p.match outer) 1))
+        (let [start (sexp.backward b b.point)]
+          (when start (values start b.point))))))
+
+(defcommand eval-defun [b]
+  "Evaluate the top-level form around point, or the one just before it."
+  (let [(from to) (fennel-mode.defun-at b)]
+    (if from
+        (fennel-mode.eval b (b.text:sub (+ from 1) to))
+        (editor.message "No form here"))))
+
+(fn fennel-mode.completions [b prefix]
+  (let [base (prefix:match "^(.*)[%.:][^%.:]*$")
+        seen {}
+        out []]
+    (fn add [name]
+      (when (and (= :string (type name)) (not (. seen name))
+                 (= prefix (name:sub 1 (length prefix))))
+        (tset seen name true)
+        (table.insert out name)))
+    (if base
+        (let [value (fennel-mode.resolve base)
+              sep (prefix:sub (+ (length base) 1) (+ (length base) 1))]
+          (when (= :table (type value))
+            (each [k (pairs value)] (add (.. base sep (tostring k))))
+            (let [mt (getmetatable value)]
+              (when (and mt (= :table (type mt.__index)))
+                (each [k (pairs mt.__index)] (add (.. base sep (tostring k))))))))
+        (do (each [k (pairs load.env)] (add k))
+            (each [k (pairs _G)] (add k))
+            (each [k (pairs fennel-syntax)] (add k))
+            (each [word (b.text:gmatch "[^%s%(%)%[%]{}\"';,@`~]+")]
+              (when (not= word prefix) (add word)))))
+    (doto out table.sort)))
+
+(defcommand completion-at-point [b]
+  "Complete the symbol before point from the globals, module fields and words of the buffer."
+  (let [prefix (fennel-mode.symbol-before b)
+        start (- b.point (length prefix))
+        hits (fennel-mode.completions b prefix)]
+    (fn finish [choice]
+      (buffer.delete-region b start b.point)
+      (buffer.insert-at b start choice)
+      (set b.point (+ start (length choice))))
+    (var common (. hits 1))
+    (each [_ h (ipairs hits)]
+      (while (not= common (h:sub 1 (length common)))
+        (set common (common:sub 1 -2))))
+    (if (= 0 (length hits)) (editor.message "No completions")
+        (= 1 (length hits)) (finish (. hits 1))
+        (< (length prefix) (length common)) (finish common)
+        (minibuffer.read "Complete: " finish (fn [] hits) {:initial prefix :require true}))))
+
+(fn fennel-mode.describe [value]
+  (when (= :function (type value))
+    (let [args (fennel.metadata:get value :fnl/arglist)
+          doc (fennel.metadata:get value :fnl/docstring)]
+      (when (or args doc)
+        (values (if args (.. "[" (table.concat (icollect [_ a (ipairs args)] (tostring a)) " ") "]") "")
+                doc)))))
+
+(fn fennel-mode.eldoc [b]
+  (let [open (sexp.containing b b.point true)
+        head (and open (b.text:match "^%(([^%s%(%)%[%]{}\"';]+)" (+ open 1)))
+        value (and head (fennel-mode.resolve head))
+        (args doc) (fennel-mode.describe value)]
+    (when (or args doc)
+      (.. head " " (or args "") (if doc (.. "  " (or (doc:match "^[^\n]*") doc)) "")))))
+
+(hook.add :post-command :eldoc
+          (fn []
+            (let [b editor.current]
+              (when (and b (not editor.minibuffer) (not editor.overriding)
+                         (= :fennel (and b.mode (mode.inherited b.mode :eldoc)))
+                         (or (= editor.echo "") (= editor.echo editor.echo-before)))
+                (let [(ok text) (pcall fennel-mode.eldoc b)
+                      text (and ok text)]
+                  (set editor.echo (or text ""))
+                  (set editor.eldoc-shown text))))))
+
+(fn fennel-mode.balanced? [b]
+  (let [p (sexp.parse b)
+        open (accumulate [n nil _ o (ipairs p.opens)] (or n (when (not (. p.match o)) o)))]
+    (if p.stray (values false p.stray "Unmatched closing bracket")
+        open (values false open "Unmatched bracket")
+        true)))
+
+(defcommand check-parens [b]
+  "Check that every bracket is matched; go to the first one that is not."
+  (let [(ok at why) (fennel-mode.balanced? b)]
+    (if ok
+        (editor.message "Brackets are balanced")
+        (do (buffer.goto b at) (editor.message why)))))
+
+(defcommand compile-buffer [b]
+  "Compile the buffer as Fennel without running it and report errors. With C-u, show the Lua in *fennel-compiled*."
+  (let [(ok code) (pcall fennel.compileString b.text {:filename (or b.file b.name) :useMetadata true})]
+    (if (not ok)
+        (editor.error code)
+        editor.raw-arg
+        (let [window (require :fe.window)
+              here b]
+          (when (= 1 (length (window.leaves))) (window.split :below))
+          (window.select (window.other 1))
+          (editor.show "*fennel-compiled*" code :special)
+          (window.select (accumulate [w nil _ x (ipairs (window.leaves))] (or w (when (= x.buffer here) x)))))
+        (editor.message (string.format "Compiled: %d lines of Lua" (select 2 (code:gsub "\n" "")))))))
+
+(mode.add-hook :fennel
+               (fn [b] (set b.locals.check-parens true))
+               :check-parens)
+
+(hook.add :before-save :check-parens
+          (fn [b]
+            (when b.locals.check-parens
+              (let [(ok at why) (fennel-mode.balanced? b)]
+                (when (not ok)
+                  (let [(line) (buffer.line-col b at)]
+                    (set b.save-warning (string.format "%s at line %d" why line))))))))
+
 (defkeys (. mode.majors :fennel :keymap)
   "C-c C-c" :eval-buffer
-  "C-c C-r" :reload-module)
+  "C-c C-r" :reload-module
+  "C-M-x" :eval-defun
+  "C-c C-k" :compile-buffer
+  "M-TAB" :completion-at-point "C-M-i" :completion-at-point)
 
 (defkeys editor.global
-  "C-x C-e" :eval-last-sexp)
+  "C-x C-e" :eval-last-sexp
+  "M-:" :eval-expression)
 
 fennel-mode
