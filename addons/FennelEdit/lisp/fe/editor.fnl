@@ -155,6 +155,7 @@
 (fn editor.key [chord]
   (set editor.echo-before editor.echo)
   (editor.note chord)
+  (hook.run :key chord)
   (set editor.last-chord chord)
   (if (and editor.arg (not editor.prefix) (not editor.describing)
            (or (arg-digit chord) (and (= chord "-") (= :table (type editor.arg.raw)))))
