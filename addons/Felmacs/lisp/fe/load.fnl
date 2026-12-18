@@ -79,7 +79,10 @@
 (fn load.reload [name]
   (tset load.modules name nil)
   (tset fennel.macro-loaded name nil)
-  (load.require name))
+  (let [value (load.require name)]
+    (let [(ok hook) (pcall load.require :fe.hook)]
+      (when ok (hook.run :module-loaded name)))
+    value))
 
 (fn load.macro-searcher [name]
   (let [path (load.find name)]

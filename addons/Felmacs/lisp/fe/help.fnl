@@ -52,7 +52,10 @@
                            (if (< 0 (length keys))
                                (.. "It is bound to " (table.concat keys ", ") ".")
                                (.. "It is not bound to a key; run it with M-x " name "."))
-                           "\n" (defined-in c)))))))
+                           "\n"
+                           (let [advised ((. (require :fe.advice) :of) name)]
+                             (if (< 0 (length advised)) (.. "Advice: " (table.concat advised ", ") ".\n") ""))
+                           (defined-in c)))))))
 
 (fn help.describe-variable [name]
   (let [v (. custom.vars name)]

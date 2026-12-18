@@ -75,6 +75,11 @@
                               (or doc "Not documented."))))
     (when (and (= 0 (length parts)) (not= nil value))
       (table.insert parts (.. name " is a " (type value) ": " (fennel.view value {:depth 2}))))
+    (let [advice (require :fe.advice)
+          path (or (advice.find value) (and (command.get name) name) name)
+          advised (advice.of path)]
+      (when (< 0 (length advised))
+        (table.insert parts (.. "Advice: " (table.concat advised ", ")))))
     (when where (table.insert parts (.. "Defined in " where.path " line " where.line ".")))
     (if (= 0 (length parts))
         (editor.message (.. "Nothing known about " name))
