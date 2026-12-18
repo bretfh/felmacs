@@ -35,7 +35,7 @@ test: all
 	lua build/tools/sv.lua push build/rt/sv.lua build/rt/a
 	lua build/tools/sv.lua pull build/rt/sv.lua build/rt/b
 	diff -r build/rt/a build/rt/b && echo "ok   sv push/pull round trip"
-	lua build/tools/wow.lua build build/rt/sv.lua load-test buffer-test editor-test simple-test fennel-mode-test desktop-test view-test
+	lua build/tools/wow.lua build build/rt/sv.lua load-test buffer-test editor-test simple-test fennel-mode-test window-test desktop-test view-test
 
 dev: all
 	mkdir -p "$(WOW_ADDONS)"

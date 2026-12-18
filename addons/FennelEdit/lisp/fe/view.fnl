@@ -1,15 +1,26 @@
-(import-macros {: defmodule} :fe.macros)
+(import-macros {: defmodule : defcommand : defcustom : define-minor-mode : defkeys} :fe.macros)
 (local addon (require :fe.addon))
 (local buffer (require :fe.buffer))
 (local mode (require :fe.mode))
 (local editor (require :fe.editor))
 (local hook (require :fe.hook))
+(local custom (require :fe.custom))
+(local theme (require :fe.theme))
+(local window (require :fe.window))
+(local sexp (require :fe.sexp))
 (defmodule view :fe.view)
 
 (local font (.. "Interface\\AddOns\\" addon.name "\\fonts\\DejaVuSansMono.ttf"))
-(local size 13)
-(local line-height 16)
-(local pad 10)
+(local pad 8)
+(local echo-height 20)
+(local modeline-height 18)
+
+(defcustom view.font-size 13 "Text size in the editor window." :type :number)
+
+(define-minor-mode display-line-numbers {:doc "Show line numbers at the left of the window."})
+(define-minor-mode hl-line {:doc "Highlight the line point is on."})
+(define-minor-mode show-paren {:doc "Highlight the bracket matching the one at point."})
+(mode.add-hook :prog (fn [b] (mode.minor b :show-paren true)) :show-paren)
 
 (local names {:ENTER "RET" :TAB "TAB" :BACKSPACE "DEL" :DELETE "<delete>" :SPACE "SPC"
               :LEFT "<left>" :RIGHT "<right>" :UP "<up>" :DOWN "<down>"
@@ -38,77 +49,191 @@
 
 (fn note [c] (editor.note (.. c "*")))
 
-(fn shown [] (or (and editor.minibuffer editor.minibuffer.return) editor.current))
+(fn texture [parent layer]
+  (parent:CreateTexture nil layer))
 
-(fn texture [parent layer r g b a]
-  (let [t (parent:CreateTexture nil layer)]
-    (t:SetColorTexture r g b a)
-    t))
+(fn color [t face]
+  (t:SetColorTexture (theme.rgba face)))
 
-(fn rows [w]
-  (math.max 1 (math.floor (/ (- (w.frame:GetHeight) (* 2 pad) 40) line-height))))
+(fn place [region f x y w h]
+  (region:ClearAllPoints)
+  (region:SetPoint :TOPLEFT f.frame :TOPLEFT x (- y))
+  (when w (region:SetSize (math.max 1 w) (math.max 1 h))))
 
-(fn ensure-rows [w]
-  (let [n (rows w)]
-    (for [i (+ (length w.lines) 1) n]
-      (let [fs (w.frame:CreateFontString nil :OVERLAY)
-            hl (texture w.frame :ARTWORK 0.3 0.35 0.55 0.6)]
-        (fs:SetFont font size "")
-        (fs:SetJustifyH :LEFT)
-        (fs:SetPoint :TOPLEFT pad (- (- pad) (* (- i 1) line-height)))
-        (fs:SetPoint :RIGHT (- pad) 0)
-        (fs:SetWordWrap false)
-        (tset w.lines i fs)
-        (tset w.regions i hl)))
-    (each [i fs (ipairs w.lines)]
-      (if (<= i n) (fs:Show) (do (fs:Hide) (: (. w.regions i) :Hide))))
-    (set editor.rows n)
-    n))
+(fn text-string [f]
+  (let [s (f.frame:CreateFontString nil :OVERLAY)]
+    (s:SetJustifyH :LEFT)
+    (s:SetWordWrap false)
+    s))
 
-(fn x-of [w col] (+ pad (* col w.char-width)))
-(fn y-of [row] (- (- pad) (* (- row 1) line-height)))
+(fn sized [f s size]
+  (when (not= s.size size)
+    (s:SetFont font size "")
+    (set s.size size))
+  s)
+
+(fn measure [f]
+  (let [size view.font-size]
+    (sized f f.measure size)
+    (f.measure:SetText (string.rep "M" 40))
+    (let [w (/ (or (f.measure:GetStringWidth) 0) 40)]
+      (set f.char-width (if (< w 2) (* size 0.6) w)))
+    (set f.line-height (+ size 3))
+    (set f.size size)))
+
+(fn pane [f i]
+  (or (. f.panes i)
+      (let [p {:rows [] :regions [] :hl (texture f.frame :BACKGROUND) :cursor (texture f.frame :OVERLAY)
+               :parens [(texture f.frame :ARTWORK) (texture f.frame :ARTWORK)]
+               :modebar (texture f.frame :BORDER) :mode (text-string f)}]
+        (tset f.panes i p)
+        p)))
+
+(fn hide-pane [p]
+  (each [_ r (ipairs p.rows)] (r:Hide))
+  (each [_ r (ipairs p.regions)] (r:Hide))
+  (each [_ t (ipairs [p.hl p.cursor p.modebar p.mode (. p.parens 1) (. p.parens 2)])] (t:Hide)))
+
+(fn row-of [f p i]
+  (when (not (. p.rows i))
+    (tset p.rows i (text-string f))
+    (tset p.regions i (texture f.frame :ARTWORK)))
+  (values (sized f (. p.rows i) view.font-size) (. p.regions i)))
+
+(fn view.visible-line [runs hs cols]
+  (let [out []
+        total (accumulate [n 0 _ [_ t] (ipairs runs)] (+ n (length t)))
+        left? (< 0 hs)
+        right? (< (+ hs cols) total)
+        from (if left? (+ hs 1) hs)
+        upto (if right? (+ hs cols -1) (+ hs cols))]
+    (when left? (table.insert out (theme.paint :truncation "$")))
+    (var at 0)
+    (each [_ [face text] (ipairs runs)]
+      (let [s (math.max at from)
+            e (math.min (+ at (length text)) upto)]
+        (when (< s e)
+          (table.insert out (theme.paint face (text:sub (+ (- s at) 1) (- e at)))))
+        (set at (+ at (length text)))))
+    (when right? (table.insert out (theme.paint :truncation "$")))
+    (table.concat out)))
+
+(fn view.paren-pair [b point]
+  (let [p (sexp.near b point)
+        before (b.text:sub point point)
+        after (b.text:sub (+ point 1) (+ point 1))]
+    (if (and (before:match "[%)%]}]") (. p.match (- point 1))) [(. p.match (- point 1)) (- point 1)]
+        (and (after:match "[%(%[{]") (. p.match point)) [point (. p.match point)])))
+
+(fn view.hscroll [col hs cols]
+  (if (or (< col hs) (<= (+ hs cols -1) col))
+      (math.max 0 (- col (math.floor (/ cols 2))))
+      hs))
+
+(fn modeline [w b line col]
+  (string.format " %s %s   (%s%s)   L%d C%d"
+                 (if b.read-only "%%" (if b.modified "**" "--"))
+                 b.name b.mode
+                 (table.concat (icollect [m on (pairs b.minor)] (when on (.. " " m))))
+                 line col))
+
+(fn draw-pane [f p slot focused?]
+  (let [w slot.window
+        b w.buffer
+        selected? (= w window.selected)
+        cw f.char-width
+        lh f.line-height
+        rows (math.max 1 (math.floor (/ (- slot.h modeline-height) lh)))
+        point (math.min (window.point w) (buffer.size b))
+        (line col) (buffer.line-col b point)
+        top (let [t (window.top w)]
+              (if (< line t) line
+                  (<= (+ t rows) line) (+ (- line rows) 1)
+                  t))
+        gutter (if (. b.minor :display-line-numbers) (+ (length (tostring (buffer.line-count b))) 1) 0)
+        cols (math.max 2 (math.floor (/ slot.w cw)))
+        text-cols (math.max 1 (- cols gutter))
+        hs (view.hscroll col w.hscroll text-cols)
+        font-lock (mode.inherited b.mode :font-lock)
+        painted (if font-lock (font-lock b top (+ top rows -1)) {})
+        (from to) (when selected? (buffer.region b))
+        parens (when (and selected? (. b.minor :show-paren)) (view.paren-pair b point))
+        x-of (fn [c] (+ slot.x (* (+ gutter (- c hs)) cw)))
+        y-of (fn [row] (+ slot.y (* (- row 1) lh)))]
+    (if selected? (set b.top top) (set w.top top))
+    (set w.hscroll hs)
+    (when selected? (set editor.rows rows))
+    (for [row 1 (math.max rows (length p.rows))]
+      (let [(fs region) (row-of f p row)
+            i (+ top row -1)
+            text (and (<= row rows) (buffer.line-text b i))]
+        (if (not text)
+            (do (fs:Hide) (region:Hide))
+            (let [offset (buffer.line-offset b i)
+                  number (if (< 0 gutter)
+                             (theme.paint (if (= i line) :line-number-current :line-number)
+                                          (string.format (.. "%" (- gutter 1) "d ") i))
+                             "")]
+              (place fs f slot.x (y-of row) slot.w lh)
+              (fs:SetText (.. number (view.visible-line (or (. painted i) [[:default text]]) hs text-cols)))
+              (fs:Show)
+              (if (and from (< from (+ offset (length text) 1)) (< offset to))
+                  (let [a (math.max hs (- from offset))
+                        z (math.min (+ hs text-cols) (+ (length text) 1) (- to offset))]
+                    (if (< a z)
+                        (do (color region :region)
+                            (place region f (x-of a) (y-of row) (* (- z a) cw) lh)
+                            (region:Show))
+                        (region:Hide)))
+                  (region:Hide))))))
+    (if (and selected? (. b.minor :hl-line))
+        (do (color p.hl :hl-line)
+            (place p.hl f slot.x (y-of (+ (- line top) 1)) slot.w lh)
+            (p.hl:Show))
+        (p.hl:Hide))
+    (each [k t (ipairs p.parens)]
+      (let [pos (and parens (. parens k))]
+        (if pos
+            (let [(pl pc) (buffer.line-col b pos)]
+              (if (and (<= top pl) (< pl (+ top rows)) (<= hs pc) (< pc (+ hs text-cols)))
+                  (do (color t :show-paren)
+                      (place t f (x-of pc) (y-of (+ (- pl top) 1)) cw lh)
+                      (t:Show))
+                  (t:Hide)))
+            (t:Hide))))
+    (color p.cursor :cursor)
+    (place p.cursor f (x-of col) (y-of (+ (- line top) 1)) cw lh)
+    (p.cursor:SetAlpha (if (and selected? focused?) 1 0.35))
+    (p.cursor:Show)
+    (color p.modebar (if selected? :modeline :modeline-inactive))
+    (place p.modebar f slot.x (- (+ slot.y slot.h) modeline-height) slot.w (- modeline-height 2))
+    (p.modebar:Show)
+    (sized f p.mode 12)
+    (place p.mode f slot.x (+ (- (+ slot.y slot.h) modeline-height) 2) slot.w (- modeline-height 4))
+    (p.mode:SetText (theme.paint (if selected? :modeline-text :modeline-inactive-text)
+                                 (.. (modeline w b line col) (if (and selected? (not focused?)) "   click to type" ""))))
+    (p.mode:Show)))
 
 (fn render []
-  (let [w view.window
-        b (shown)]
-    (when (and w b (w.frame:IsShown))
-      (let [n (ensure-rows w)
-            (line col) (buffer.line-col b)
-            top (let [t (or b.top 1)]
-                  (if (< line t) line
-                      (<= (+ t n) line) (+ (- line n) 1)
-                      t))
-            font-lock (mode.inherited b.mode :font-lock)
-            painted (if font-lock (font-lock b top (+ top n -1)) {})
-            (from to) (buffer.region b)]
-        (set b.top top)
-        (for [row 1 n]
-          (let [i (+ top row -1)
-                text (buffer.line-text b i)
-                offset (buffer.line-offset b i)
-                fs (. w.lines row)
-                hl (. w.regions row)]
-            (fs:SetText (if (not text) ""
-                            (or (. painted i) (.. "|cffd8dee9" (pick-values 1 (text:gsub "|" "||")) "|r"))))
-            (if (and from text (< from (+ offset (length text) 1)) (< offset to))
-                (let [a (math.max 0 (- from offset))
-                      z (math.min (+ (length text) 1) (- to offset))]
-                  (hl:ClearAllPoints)
-                  (hl:SetPoint :TOPLEFT (x-of w a) (y-of row))
-                  (hl:SetSize (math.max 2 (* (- z a) w.char-width)) line-height)
-                  (hl:Show))
-                (hl:Hide))))
-        (w.cursor:ClearAllPoints)
-        (w.cursor:SetPoint :TOPLEFT (x-of w col) (y-of (+ (- line top) 1)))
-        (w.cursor:SetAlpha (if (w.input:HasFocus) 0.75 0.3))
-        (w.mode:SetText (string.format " %s %s   (%s%s)   L%d C%d   %s"
-                                       (if b.read-only "%%" (if b.modified "**" "--"))
-                                       b.name b.mode
-                                       (table.concat (icollect [m on (pairs b.minor)] (when on (.. " " m))))
-                                       line col
-                                       (if (w.input:HasFocus) "" "click to type")))
-        (w.echo:SetText (let [m editor.minibuffer]
-                          (if m (.. m.prompt (m.text:gsub "|" "||") "|cffffff00_|r")
+  (let [f view.frame]
+    (when (and f (f.frame:IsShown))
+      (window.ensure)
+      (when (not= f.size view.font-size) (measure f))
+      (f.frame:SetBackdropColor (theme.rgba :background))
+      (f.frame:SetBackdropBorderColor (theme.rgba :border))
+      (let [width (or (f.frame:GetWidth) 720)
+            height (or (f.frame:GetHeight) 480)
+            focused? (f.input:HasFocus)
+            layout (window.layout pad pad (- width (* 2 pad)) (- height pad echo-height pad))]
+        (each [i slot (ipairs layout)]
+          (draw-pane f (pane f i) slot focused?))
+        (for [i (+ (length layout) 1) (length f.panes)]
+          (hide-pane (. f.panes i)))
+        (sized f f.echo 12)
+        (f.echo:SetText (let [m editor.minibuffer]
+                          (if m
+                              (.. (theme.paint :minibuffer-prompt m.prompt) (theme.paint :default m.text)
+                                  "|cffffff00_|r")
                               (pick-values 1 (editor.echo:gsub "\n" " ")))))))))
 
 (fn on-key [self key]
@@ -124,8 +249,8 @@
           (if (or editor.prefix editor.minibuffer editor.describing)
               (do (set editor.prefix nil) (set editor.keys []) (editor.key "C-g"))
               (self:ClearFocus))
-          (do (set view.window.handled true)
-              (C_Timer.After 0 (fn [] (set view.window.handled false)))
+          (do (set view.frame.handled true)
+              (C_Timer.After 0 (fn [] (set view.frame.handled false)))
               (editor.key c)))
       (render))))
 
@@ -133,7 +258,7 @@
   (let [text (self:GetText)]
     (when (not= text "")
       (self:SetText "")
-      (when (and user (not view.window.handled))
+      (when (and user (not view.frame.handled))
         (if (= 1 (length text))
             (editor.key (if (= text " ") "SPC" text))
             (let [b editor.current]
@@ -143,26 +268,27 @@
                   (buffer.insert b text))))))
     (render)))
 
+
 (set view.render render)
 (set view.on-key on-key)
 (set view.on-text on-text)
 
-(fn make-window []
+(fn make-frame []
   (let [frame (CreateFrame :Frame "FennelEditWindow" UIParent "BackdropTemplate")
         input (CreateFrame :EditBox "FennelEditInput" frame)
-        measure (frame:CreateFontString nil :OVERLAY)
-        modebar (texture frame :BACKGROUND 0.16 0.17 0.24 1)
-        mode (frame:CreateFontString nil :OVERLAY)
-        echo (frame:CreateFontString nil :OVERLAY)
-        cursor (texture frame :OVERLAY 0.9 0.85 0.5 0.75)]
+        grip (CreateFrame :Frame nil frame)
+        f {: frame : input : grip :panes []}]
+    (set view.frame f)
+    (set f.measure (text-string f))
+    (set f.echo (text-string f))
     (frame:SetSize 720 480)
     (frame:SetPoint :CENTER)
     (frame:SetBackdrop {:bgFile "Interface\\Buttons\\WHITE8x8"
                         :edgeFile "Interface\\Buttons\\WHITE8x8" :edgeSize 1})
-    (frame:SetBackdropColor 0.07 0.07 0.1 0.95)
-    (frame:SetBackdropBorderColor 0.25 0.26 0.33 1)
     (frame:SetMovable true)
     (frame:SetResizable true)
+    (when frame.SetResizeBounds (frame:SetResizeBounds 320 200))
+    (frame:SetClampedToScreen true)
     (frame:EnableMouse true)
     (frame:RegisterForDrag :LeftButton)
     (frame:SetScript :OnDragStart (fn [self] (self:StartMoving)))
@@ -170,8 +296,14 @@
     (frame:SetScript :OnMouseDown (fn [] (input:SetFocus)))
     (frame:SetScript :OnSizeChanged (fn [] (view.render)))
     (frame:SetFrameStrata :DIALOG)
-    (measure:SetFont font size "")
-    (measure:SetText (string.rep "M" 40))
+    (grip:SetSize 14 14)
+    (grip:SetPoint :BOTTOMRIGHT -1 1)
+    (grip:EnableMouse true)
+    (let [t (texture grip :OVERLAY)]
+      (t:SetAllPoints)
+      (t:SetColorTexture 1 1 1 0.15))
+    (grip:SetScript :OnMouseDown (fn [] (frame:StartSizing :BOTTOMRIGHT)))
+    (grip:SetScript :OnMouseUp (fn [] (frame:StopMovingOrSizing) (view.render)))
     (input:SetAutoFocus false)
     (input:SetMultiLine false)
     (input:SetAlpha 0)
@@ -184,36 +316,60 @@
     (input:SetScript :OnTabPressed (fn []))
     (input:SetScript :OnEditFocusGained (fn [] (view.render)))
     (input:SetScript :OnEditFocusLost (fn [] (view.render)))
-    (modebar:SetPoint :BOTTOMLEFT 1 22)
-    (modebar:SetPoint :BOTTOMRIGHT -1 22)
-    (modebar:SetHeight 18)
-    (each [_ [fs y] (ipairs [[mode 25] [echo 5]])]
-      (fs:SetFont font 12 "")
-      (fs:SetTextColor 0.85 0.87 0.95)
-      (fs:SetJustifyH :LEFT)
-      (fs:SetPoint :BOTTOMLEFT pad y)
-      (fs:SetPoint :RIGHT (- pad) 0)
-      (fs:SetWordWrap false))
-    (set view.window {: frame : input : mode : echo : cursor :lines [] :regions []
-                    :char-width (/ (math.max 1 (or (measure:GetStringWidth) 0)) 40)})
-    (when (< view.window.char-width 2) (set view.window.char-width 7.8))
-    (cursor:SetSize view.window.char-width line-height)
+    (f.echo:SetPoint :BOTTOMLEFT pad 5)
+    (f.echo:SetPoint :RIGHT (- pad) 0)
+    (measure f)
     (frame:Hide)
-    view.window))
+    f))
+
+(fn frame [] (or view.frame (make-frame)))
+
+(fn view.geometry []
+  (let [f view.frame]
+    (when f
+      {:left (f.frame:GetLeft) :top (f.frame:GetTop)
+       :width (f.frame:GetWidth) :height (f.frame:GetHeight)})))
+
+(fn view.place [g]
+  (when (and g g.left g.top)
+    (let [f (frame)]
+      (f.frame:ClearAllPoints)
+      (f.frame:SetPoint :TOPLEFT UIParent :BOTTOMLEFT g.left g.top)
+      (f.frame:SetSize (or g.width 720) (or g.height 480)))))
 
 (hook.add :changed :view (fn [] (view.render)))
 (hook.add :message :view (fn [] (view.render)))
 
-(fn window [] (or view.window (make-window)))
-
 (fn view.open [path]
-  (let [w (window)]
+  (let [f (frame)]
     (when path (editor.switch (editor.visit ((. (require :fe.fs) :normalize) path))))
-    (w.frame:Show)
+    (window.ensure)
+    (f.frame:Show)
     (render)
-    (C_Timer.After 0 (fn [] (w.input:SetFocus) (render)))))
+    (C_Timer.After 0 (fn [] (f.input:SetFocus) (render)))))
 
 (fn view.toggle []
-  (let [w (window)]
-    (if (w.frame:IsShown) (w.frame:Hide) (view.open nil))))
+  (let [f (frame)]
+    (if (f.frame:IsShown) (f.frame:Hide) (view.open nil))))
+
+(fn scale [size]
+  (custom.set "view.font-size" (math.max 8 (math.min 32 size)))
+  (editor.message (.. "Font size " view.font-size)))
+
+(defcommand text-scale-increase [b n]
+  "Make the text bigger; the size is kept."
+  (scale (+ view.font-size n)))
+
+(defcommand text-scale-decrease [b n]
+  "Make the text smaller; the size is kept."
+  (scale (- view.font-size n)))
+
+(defcommand text-scale-reset [b]
+  "Go back to the default text size."
+  (scale 13))
+
+(defkeys editor.global
+  "C-x C-+" :text-scale-increase "C-x C-=" :text-scale-increase
+  "C-x C--" :text-scale-decrease "C-x C-0" :text-scale-reset)
+
 view

@@ -7,7 +7,7 @@
 (defmodule startup :fe.startup)
 
 (each [_ name (ipairs [:fe.minibuffer :fe.simple :fe.sexp :fe.indent :fe.files :fe.buffers :fe.help
-                       :fe.fennel-mode :fe.view :fe.game :fe.desktop])]
+                       :fe.fennel-mode :fe.theme :fe.window :fe.view :fe.game :fe.desktop])]
   (require name))
 
 (local init-text

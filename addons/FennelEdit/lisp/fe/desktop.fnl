@@ -4,6 +4,7 @@
 (local editor (require :fe.editor))
 (local fs (require :fe.fs))
 (local view (require :fe.view))
+(local window (require :fe.window))
 (defmodule desktop :fe.desktop)
 
 (fn minors [b]
@@ -12,7 +13,9 @@
 (fn desktop.save []
   (set addon.db.desktop
        {:current (and editor.current (not editor.current.minibuffer?) editor.current.name)
-        :open (and view.window (view.window.frame:IsShown) true)
+        :open (and view.frame (view.frame.frame:IsShown) true)
+        :frame (view.geometry)
+        :windows (window.save)
         :buffers (icollect [_ name (ipairs editor.order)]
                    (let [b (. editor.buffers name)]
                      (when (not= name "*Messages*")
@@ -41,6 +44,9 @@
         (let [(ok err) (pcall restore saved)]
           (when (not ok) (editor.log (.. saved.name ": " (tostring err))))))
       (set editor.current (or (and d.current (editor.get d.current)) editor.current))
+      (let [(ok err) (pcall window.restore d.windows)]
+        (when (not ok) (editor.log (.. "windows: " (tostring err)))))
+      (view.place d.frame)
       (when d.open (view.open nil)))))
 
 desktop

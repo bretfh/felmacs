@@ -6,16 +6,18 @@
 (local opening {"(" ")" "[" "]" "{" "}"})
 (local closing {")" "(" "]" "[" "}" "{"})
 
-(fn sexp.parse [b]
-  (let [cache b.sexp]
-    (if (and cache (= cache.text b.text))
+(fn sexp.parse [b ?from ?to]
+  (let [cache b.sexp
+        from (or ?from 0)
+        to (or ?to (length b.text))]
+    (if (and cache (= cache.text b.text) (= cache.from from) (= cache.to to))
         cache
         (let [text b.text
-              n (length text)
-              p {: text :match {} :opens [] :strings {} :string-ends {}
+              n to
+              p {: text : from : to :match {} :opens [] :strings {} :string-ends {}
                  :comments {} :comment-ends {}}
               stack []]
-          (var i 1)
+          (var i (+ from 1))
           (var str nil)
           (while (<= i n)
             (let [c (text:sub i i)]
@@ -24,7 +26,7 @@
                       (= c "\"") (do (tset p.strings str (- i 1))
                                      (tset p.string-ends (- i 1) str)
                                      (set str nil)))
-                  (= c ";") (let [stop (or (text:find "\n" i true) (+ n 1))]
+                  (= c ";") (let [stop (math.min (or (text:find "\n" i true) (+ n 1)) (+ n 1))]
                               (tset p.comments (- i 1) (- stop 2))
                               (tset p.comment-ends (- stop 2) (- i 1))
                               (set i (- stop 1)))
@@ -39,6 +41,20 @@
           (when str (tset p.strings str n))
           (set b.sexp p)
           p))))
+
+(fn sexp.defun-bounds [b pos]
+  (let [line (buffer.line-of b pos)
+        count (buffer.line-count b)
+        top? (fn [i] (let [t (buffer.line-text b i)] (and t (t:match "^[%(%[{]"))))]
+    (var s line)
+    (while (and (< 1 s) (not (top? s))) (set s (- s 1)))
+    (var e (+ line 1))
+    (while (and (<= e count) (not (top? e))) (set e (+ e 1)))
+    (values (buffer.line-offset b s)
+            (if (<= e count) (buffer.line-offset b e) (length b.text)))))
+
+(fn sexp.near [b pos]
+  (sexp.parse b (sexp.defun-bounds b pos)))
 
 (fn char [p pos] (let [c (p.text:sub (+ pos 1) (+ pos 1))] (when (not= c "") c)))
 

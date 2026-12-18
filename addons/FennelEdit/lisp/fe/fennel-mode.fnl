@@ -4,18 +4,14 @@
 (local buffer (require :fe.buffer))
 (local mode (require :fe.mode))
 (local editor (require :fe.editor))
-(defmodule fennel-mode :fe.fennel-mode
-  {:colors {:text "d8dee9" :comment "7f8c98" :string "9ece6a" :keyword "bb9af7"
-            :special "ff9e64" :number "e0af68" :delimiter "6b7089"}})
+(defmodule fennel-mode :fe.fennel-mode)
 
 (local specials {})
 (each [s (string.gmatch "fn lambda λ let local var set global if when unless do each for while case match case-try match-try collect icollect accumulate fcollect faccumulate macro macros import-macros require-macros tset values and or not quote hashfn partial -> ->> -?> -?>> doto require include with-open pick-values pick-args comment" "%S+")]
   (tset specials s true))
 
-(fn escape [s] (pick-values 1 (s:gsub "|" "||")))
+(fn paint [face text] [face text])
 
-(fn paint [color text]
-  (.. "|cff" (. fennel-mode.colors color) (escape text) "|r"))
 (fn fennel-mode.line [line in-string]
   (let [out []]
     (var i 1)
@@ -43,16 +39,16 @@
               (c:match "[%(%)%[%]{}]") (do (table.insert out (paint :delimiter c))
                                            (set i (+ i 1)))
               (c:match "%s") (let [ws (line:match "^%s+" i)]
-                               (table.insert out ws)
+                               (table.insert out [:default ws])
                                (set i (+ i (length ws))))
               (let [word (line:match "^[^%s%(%)%[%]{}\";]+" i)
-                    color (if (word:match "^:") :keyword
+                    color (if (word:match "^:") :constant
                               (word:match "^%-?%d") :number
-                              (. specials word) :special
-                              :text)]
+                              (. specials word) :keyword
+                              :default)]
                 (table.insert out (paint color word))
                 (set i (+ i (length word)))))))
-      (values (table.concat out) str))))
+      (values out str))))
 
 (fn fennel-mode.paint [b from to]
   (buffer.sync b)

@@ -51,6 +51,7 @@
   (when (and editor.current (not editor.current.minibuffer?))
     (set editor.previous editor.current))
   (set editor.current b)
+  (hook.run :switch-buffer b)
   (editor.changed)
   b)
 

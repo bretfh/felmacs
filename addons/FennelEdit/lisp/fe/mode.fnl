@@ -1,5 +1,6 @@
 (import-macros {: defmodule} :fe.macros)
 (local keymap (require :fe.keymap))
+(local command (require :fe.command))
 (defmodule mode :fe.mode {:majors {} :minors {} :auto-modes []})
 
 (fn mode.define-major [name spec where]
@@ -20,10 +21,17 @@
         m {: name :keymap (if old old.keymap (keymap.new)) :on spec.on :off spec.off :doc spec.doc
            :file (?. where :file) :line (?. where :line)}]
     (tset mode.minors name m)
+    (command.define (.. name "-mode") (fn [b] (mode.minor b name))
+                    (.. "Toggle " name " mode in this buffer. " (or spec.doc "")) where)
     m))
 
-(fn mode.add-hook [name f]
-  (table.insert (. mode.majors name :hooks) f))
+(fn mode.add-hook [name f ?key]
+  (let [hooks (. mode.majors name :hooks)
+        key (or ?key f)]
+    (var found false)
+    (each [_ h (ipairs hooks)]
+      (when (= h.key key) (set h.f f) (set found true)))
+    (when (not found) (table.insert hooks {: key : f}))))
 
 (fn mode.chain [name]
   (let [m (. mode.majors name)]
@@ -42,8 +50,9 @@
   (set b.locals {})
   (each [_ m (ipairs (mode.chain name))]
     (when m.setup (m.setup b)))
-  (each [_ f (ipairs (. mode.majors name :hooks))]
-    (f b)))
+  (each [_ m (ipairs (mode.chain name))]
+    (each [_ h (ipairs m.hooks)]
+      (h.f b))))
 
 (fn mode.minor [b name ?on]
   (let [m (assert (. mode.minors name) (.. "no minor mode " (tostring name)))

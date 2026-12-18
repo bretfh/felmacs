@@ -1,10 +1,13 @@
 (fn [{: check : req}]
   (local fm (req :fe.fennel-mode))
-  (let [line (fm.line "(fn f [x] \"s|\" :k 12) ; note" false)]
-    (check "syntax colors specials, strings, keywords, numbers, comments"
-           (and (line:find "|cffff9e64fn|r" 1 true) (line:find "|cff9ece6as||\"|r" 1 true)
-                (line:find "|cffbb9af7:k|r" 1 true) (line:find "|cffe0af6812|r" 1 true)
-                (line:find "|cff7f8c98; note|r" 1 true))))
+  (fn face-of [runs text]
+    (accumulate [found nil _ [face t] (ipairs runs)]
+      (or found (when (= t text) face))))
+  (let [runs (fm.line "(fn f [x] \"s|\" :k 12) ; note" false)]
+    (check "font-lock gives faces: keyword, string, constant, number, comment"
+           (and (= (face-of runs "fn") :keyword) (= (face-of runs "\"s|\"") nil)
+                (= (face-of runs "s|\"") :string) (= (face-of runs ":k") :constant)
+                (= (face-of runs "12") :number) (= (face-of runs "; note") :comment))))
   (let [(_ open?) (fm.line "(print \"one" false)
         (two closed?) (fm.line "two\" x)" open?)]
-    (check "strings carry across lines" (and open? (not closed?) (two:find "|cff9ece6atwo\"|r" 1 true)))))
+    (check "strings carry across lines" (and open? (not closed?) (= (face-of two "two\"") :string)))))
