@@ -328,8 +328,8 @@
 (set view.on-text on-text)
 
 (fn make-frame []
-  (let [frame (CreateFrame :Frame "FennelEditWindow" UIParent "BackdropTemplate")
-        input (CreateFrame :EditBox "FennelEditInput" frame)
+  (let [frame (CreateFrame :Frame "FelmacsWindow" UIParent "BackdropTemplate")
+        input (CreateFrame :EditBox "FelmacsInput" frame)
         grip (CreateFrame :Frame nil frame)
         f {: frame : input : grip :panes []}]
     (set view.frame f)

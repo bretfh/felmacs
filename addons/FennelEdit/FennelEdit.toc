@@ -1,7 +1,0 @@
-## Interface: 16001
-## Title: Fennel Edit
-## Notes: Write and run Fennel in the game: /fnl, /fe
-## SavedVariables: FennelEditDB
-fennel-wow.lua
-lisp.lua
-boot.lua

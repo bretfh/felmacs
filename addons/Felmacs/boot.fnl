@@ -1,7 +1,7 @@
 (local (name ns) ...)
 
 (fn complain [what err]
-  (print (.. "|cffff6060FennelEdit " what ": " (tostring err) "|r")))
+  (print (.. "|cffff6060Felmacs " what ": " (tostring err) "|r")))
 
 (set ns.pending [])
 
@@ -13,7 +13,7 @@
     (set addon.registered (or addon.registered {}))
     (tset addon.registered pkg {:manifest p.manifest})))
 
-(set _G.FennelEdit
+(set _G.Felmacs
      {:register (fn [manifest shipped compiled]
                   (let [p {: manifest : shipped : compiled}]
                     (if ns.started
@@ -37,15 +37,15 @@
                   (shipped :fe.load addon)))))))
 
 (fn boot []
-  (set _G.FennelEditDB (or _G.FennelEditDB {}))
-  (let [addon {: name :db _G.FennelEditDB :fennel ns.fennel :shipped ns.shipped
+  (set _G.FelmacsDB (or _G.FelmacsDB {}))
+  (let [addon {: name :db _G.FelmacsDB :fennel ns.fennel :shipped ns.shipped
                :compiled ns.compiled :tables {} :env (setmetatable {} {:__index _G})}]
     (set addon.db.files (or addon.db.files {}))
     (set ns.addon addon)
     (let [load (loader addon)
           startup (load.require :fe.startup)]
       (startup.run)
-      (print "|cff88ccff/fnl|r FennelEdit ready: /fe opens it, C-h ? for help"))))
+      (print "|cff88ccff/fnl|r Felmacs ready: /fe opens it, C-h ? for help"))))
 
 (fn login []
   (each [_ p (ipairs ns.pending)] (merge p))

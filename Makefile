@@ -1,16 +1,19 @@
 FENNEL_LUA ?= $(firstword $(wildcard $(GUIX_ENVIRONMENT)/share/lua/*/fennel.lua))
 MONO_FONT ?= $(GUIX_ENVIRONMENT)/share/fonts/truetype/DejaVuSansMono.ttf
+FENNEL_LICENSE ?= $(firstword $(wildcard $(GUIX_ENVIRONMENT)/share/doc/fennel-*/LICENSE))
+FONT_LICENSE ?= $(firstword $(wildcard $(GUIX_ENVIRONMENT)/share/doc/font-dejavu-*/LICENSE))
+VERSION = $(shell sed -n 's/.*core-version "\(.*\)".*/\1/p' addons/Felmacs/lisp/fe/package.fnl)
 WOW ?= $(HOME)/.local/share/guix-sandbox-home/Games/battlenet/pfx/drive_c/Program Files (x86)/World of Warcraft/_forever_
 WOW_ADDONS ?= $(WOW)/Interface/AddOns
 GLOBALS = CreateFrame,C_Timer,hooksecurefunc,ReloadUI,SlashCmdList,DEFAULT_CHAT_FRAME,UIParent,ChatFontNormal,IsControlKeyDown,IsAltKeyDown,IsShiftKeyDown,InCombatLockdown,time,date,loadstring,setfenv,getfenv
 ADDONS = $(notdir $(wildcard addons/*))
 PACKAGES = $(wildcard packages/*)
 INTERFACE = 16001
-SV = FennelEdit
+SV = Felmacs
 SV_FILE = $(shell ls -t "$(WOW)"/WTF/Account/*/SavedVariables/$(SV).lua 2>/dev/null | head -1)
 RUNNING = pgrep -f "[W]ow.exe" >/dev/null
 
-.PHONY: all test dev pull push clean
+.PHONY: all test dev dist pull push clean
 
 all:
 	rm -rf build
@@ -24,11 +27,13 @@ all:
 	  fi; \
 	  if grep -qx 'fennel-wow.lua' addons/$$a/$$a.toc; then \
 	    cat wrap/head.lua $(FENNEL_LUA) wrap/tail.lua > build/$$a/fennel-wow.lua; \
-	    mkdir -p build/$$a/fonts && cp $(MONO_FONT) build/$$a/fonts/ && chmod u+w build/$$a/fonts/*; \
+	    mkdir -p build/$$a/fonts build/$$a/licenses && cp $(MONO_FONT) build/$$a/fonts/ && \
+	    cp LICENSE build/$$a/LICENSE && cp $(FENNEL_LICENSE) build/$$a/licenses/fennel.txt && \
+	    cp $(FONT_LICENSE) build/$$a/licenses/dejavu.txt && chmod -R u+w build/$$a; \
 	  fi; \
 	done
 	for p in $(PACKAGES); do \
-	  fennel tools/pkg.fnl package $$p build addons/FennelEdit/lisp $(INTERFACE) || exit 1; \
+	  fennel tools/pkg.fnl package $$p build addons/Felmacs/lisp $(INTERFACE) || exit 1; \
 	done
 	mkdir -p build/tools
 	for f in tools/sv.fnl test/*.fnl; do fennel --compile $$f > build/tools/$$(basename $$f .fnl).lua || exit 1; done
@@ -48,6 +53,11 @@ dev: all
 	  a=$$(basename $$d); \
 	  if [ -f "build/$$a/$$a.toc" ]; then rm -rf "$(WOW_ADDONS)/$$a" && cp -r "build/$$a" "$(WOW_ADDONS)/$$a"; fi; \
 	done
+
+dist: all
+	rm -f build/felmacs-$(VERSION).zip
+	cd build && zip -qr felmacs-$(VERSION).zip Felmacs Felmacs-*
+	@echo "build/felmacs-$(VERSION).zip: unzip into World of Warcraft/_<client>_/Interface/AddOns"
 
 pull: all
 	lua build/tools/sv.lua pull "$(SV_FILE)" .

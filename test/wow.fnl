@@ -101,8 +101,8 @@
                 (assert (loadstring (read (.. build "/tools/" name ".lua")) name))))
 
 (load-addon :FennelHello)
-(local edit (load-addon :FennelEdit))
-(load-addon :FE-hello)
+(local edit (load-addon :Felmacs))
+(load-addon :Felmacs-hello)
 
 (fn fire [event]
   (each [_ frame (ipairs frames)]
@@ -123,13 +123,13 @@
 (fn key [k ?mods]
   (set ctrl (= ?mods :C))
   (set alt (= ?mods :M))
-  (let [box _G.FennelEditInput]
+  (let [box _G.FelmacsInput]
     (box.scripts.OnKeyDown box k)
     (set ctrl false)
     (set alt false)))
 
 (fn typed [text]
-  (let [box _G.FennelEditInput]
+  (let [box _G.FelmacsInput]
     (each [c (text:gmatch ".")]
       (box.scripts.OnKeyDown box (if (c:match "%a") (c:upper) (= c " ") :SPACE c))
       (set box.text c)
@@ -145,7 +145,7 @@
     (when (not ok) (check (.. "suite raised: " (tostring err)) false))))
 
 (local leaked (icollect [k (pairs _G)]
-                (when (and (not (. before k)) (not (. named k)) (not (k:match "^SLASH_")) (not= k "FennelEdit"))
+                (when (and (not (. before k)) (not (. named k)) (not (k:match "^SLASH_")) (not= k "Felmacs"))
                   k)))
 (real-print (.. "globals leaked: " (if (= 0 (length leaked)) "none" (table.concat leaked ", "))))
 (each [_ ok (ipairs results)]

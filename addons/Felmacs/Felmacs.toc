@@ -1,0 +1,7 @@
+## Interface: 16001
+## Title: Felmacs
+## Notes: An Emacs in the game, in Fennel: /fe opens it, /fnl evaluates
+## SavedVariables: FelmacsDB
+fennel-wow.lua
+lisp.lua
+boot.lua

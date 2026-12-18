@@ -62,7 +62,7 @@
                  interface a5
                  manifest (fennel.eval (read (.. dir "/package.fnl")))
                  name (assert manifest.name "package.fnl needs a :name")
-                 folder (.. "FE-" name)]
+                 folder (.. "Felmacs-" name)]
              (set fennel.macro-path (.. core-lisp "/?.fnl;" fennel.macro-path))
              (table.insert fennel.macro-searchers 1
                            (fn [module]
@@ -75,13 +75,13 @@
              (let [(shipped compiled) (bundle dir (.. "/pkg/" name) (.. name ".") {:allowed false})]
                (write (.. out "/" folder "/" folder ".toc")
                       (table.concat [(.. "## Interface: " interface)
-                                     (.. "## Title: FennelEdit: " name)
+                                     (.. "## Title: Felmacs: " name)
                                      (.. "## Notes: " (or manifest.description ""))
                                      (.. "## Version: " (or manifest.version "0"))
-                                     "## Dependencies: FennelEdit"
+                                     "## Dependencies: Felmacs"
                                      "package.lua" ""] "\n"))
                (write (.. out "/" folder "/package.lua")
                       (.. "local shipped = {\n" shipped "\n}\nlocal compiled = {}\n" compiled "\n"
-                          "FennelEdit.register(" (lua-value manifest) ", shipped, compiled)\n"))
+                          "Felmacs.register(" (lua-value manifest) ", shipped, compiled)\n"))
                (print (.. "built " folder))))
   _ (error "usage: pkg core DIR OUT GLOBALS | pkg package DIR BUILD CORE-LISP INTERFACE"))

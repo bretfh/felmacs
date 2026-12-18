@@ -6,7 +6,7 @@
   (local buffer (req :fe.buffer))
   (check "a package addon registers and is active after login" (package.active? "hello"))
   (check "its files are in the fs under /pkg, shipped" (fs.shipped? "/pkg/hello/init.fnl"))
-  (SlashCmdList.FEPKG_hello__hello "Bob")
+  (SlashCmdList.FELMACS_hello__hello "Bob")
   (check "its slash command works" (printed? "Hello, Bob!"))
   (fire :PLAYER_TARGET_CHANGED)
   (check "its event handler runs" (printed? "Hello, Target!"))
@@ -28,7 +28,7 @@
     (check "d deactivates"
            (and (not (package.active? "hello")) (= false addon.db.packages.hello)
                 (m.text:find "hello%s+0.1.0%s+inactive")))
-    (SlashCmdList.FEPKG_hello__hello "Ann")
+    (SlashCmdList.FELMACS_hello__hello "Ann")
     (check "a deactivated package's slash command says so" (printed? "/hello belongs to package hello, which is not active"))
     (check "its commands and keys are gone" (and (= nil (command.get :hello-badge)) (not (badge:IsShown))))
     (let [before hello.greeted]
@@ -39,11 +39,11 @@
     (fs.write "/pkg/hello/init.fnl"
               (pick-values 1 (: (fs.read "/pkg/hello/init.fnl") :gsub "\"Hello, \"" "\"Howdy, \"")))
     (e.keys-in "r")
-    (SlashCmdList.FEPKG_hello__hello "Cy")
+    (SlashCmdList.FELMACS_hello__hello "Cy")
     (check "your edit to a package file wins after r" (printed? "Howdy, Cy!"))
     (check "and the menu says it is edited" (m.text:find "active, edited"))
     (e.keys-in "D")
-    (SlashCmdList.FEPKG_hello__hello "Di")
+    (SlashCmdList.FELMACS_hello__hello "Di")
     (check "D drops your edits" (and (printed? "Hello, Di!") (not (fs.mine? "/pkg/hello/init.fnl"))))
     (e.keys-in "RET")
     (check "RET describes a package"
@@ -51,14 +51,14 @@
                 (e.current.text:find "Events: PLAYER_TARGET_CHANGED"))))
   (e.keys-in "q")
 
-  (FennelEdit.register {:name "a" :version "1.2.0"} {"/pkg/a/init.fnl" "{:loaded true}"}
+  (Felmacs.register {:name "a" :version "1.2.0"} {"/pkg/a/init.fnl" "{:loaded true}"}
                        {"a.init" (fn [] (table.insert _G.order :a) {:loaded true})})
   (set _G.order [])
   (package.teardown "a")
-  (FennelEdit.register {:name "b" :version "1.0" :requires [["fe" "0.4"] ["a" "1.1"]]}
+  (Felmacs.register {:name "b" :version "1.0" :requires [["fe" "0.4"] ["a" "1.1"]]}
                        {"/pkg/b/init.fnl" "{}"} {"b.init" (fn [] (table.insert _G.order :b) {})})
   (check "a package's dependencies load first" (and (= (. _G.order 1) :a) (= (. _G.order 2) :b)))
-  (FennelEdit.register {:name "c" :version "1.0" :requires [["fe" "9.0"]]}
+  (Felmacs.register {:name "c" :version "1.0" :requires [["fe" "9.0"]]}
                        {"/pkg/c/init.fnl" "{}"} {"c.init" (fn [] {})})
   (check "a version it cannot have fails, with a reason"
          (and (not (package.active? "c")) (: (. package.failed "c") :find "needs fe 9.0")))

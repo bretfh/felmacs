@@ -20,7 +20,7 @@
       (let [chunk (assert (loadstring text path))]
         (setfenv chunk env)
         (chunk)))
-    (or env.FennelEditDB {})))
+    (or env.FelmacsDB {})))
 
 (fn serialize [value indent]
   (case (type value)
@@ -57,7 +57,7 @@
 (fn destination [repo dirs path]
   (let [core (path:match "^/lisp/(.+)$")
         (pkg rest) (path:match "^/pkg/([^/]+)/(.+)$")]
-    (if core (.. repo "/addons/FennelEdit/lisp/" core)
+    (if core (.. repo "/addons/Felmacs/lisp/" core)
         (and pkg (. dirs pkg)) (.. (. dirs pkg) rest)
         (.. repo "/fs" path))))
 
@@ -85,6 +85,6 @@
               (tset files path {:text text
                                 :modified (if (and was (= was.text text)) was.modified (os.time))})))
           (set db.files files)
-          (write sv-file (.. "\nFennelEditDB = " (serialize db "") "\n"))
+          (write sv-file (.. "\nFelmacsDB = " (serialize db "") "\n"))
           (print (.. "pushed " (length (disk-files root)) " files to " sv-file)))
   _ (error "usage: sv pull|push SVFILE ROOT"))

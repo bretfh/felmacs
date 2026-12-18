@@ -37,7 +37,7 @@
   (when (not ok)
     (let [text (.. what ": " (tostring err))]
       (editor.log text)
-      (print (.. "|cffff6060FennelEdit " text "|r")))))
+      (print (.. "|cffff6060Felmacs " text "|r")))))
 
 (defcommand load-init [b]
   "Run /init.fnl again."

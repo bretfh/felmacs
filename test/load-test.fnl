@@ -5,7 +5,7 @@
   (SlashCmdList.FENNELHELLO "there")
   (check "compiled addon runs" (printed? "compiled Fennel is running on Lua 5.1"))
   (check "compiled slash command" (printed? "hello from compiled Fennel: there"))
-  (check "FennelEdit loads in a WoW-shaped Lua" (printed? "FennelEdit ready"))
+  (check "Felmacs loads in a WoW-shaped Lua" (printed? "Felmacs ready"))
   (fnl "(+ 1 2)")
   (check "eval" (printed? "/fnl|r 3$"))
   (fnl "(let [t {:a [1 2]}] t)")

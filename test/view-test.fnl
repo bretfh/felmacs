@@ -3,8 +3,8 @@
   (local fs (req :fe.fs))
   (SlashCmdList.FENNELEDIT "/t.fnl")
   (run-timers)
-  (let [box _G.FennelEditInput]
-    (check "the window opens with input focus" (and _G.FennelEditWindow.shown box.focus))
+  (let [box _G.FelmacsInput]
+    (check "the window opens with input focus" (and _G.FelmacsWindow.shown box.focus))
     (typed "(+ 1 1)")
     (check "typing reaches the buffer" (= e.current.text "(+ 1 1)"))
     (check "the input box is emptied" (= box.text ""))

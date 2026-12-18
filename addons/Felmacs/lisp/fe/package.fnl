@@ -50,7 +50,7 @@
       (?. addon.registered name :manifest :version)))
 
 (fn slash-key [name command]
-  (pick-values 1 (: (.. "FEPKG_" name "_" command) :gsub "[^%w_]" "_")))
+  (pick-values 1 (: (.. "FELMACS_" name "_" command) :gsub "[^%w_]" "_")))
 
 (fn make-context [name]
   (let [ctx {: name :events {} :slashes {} :hooked [] :frames [] :teardown []}
@@ -161,7 +161,7 @@
 
 (fn report [name err]
   (editor.log (.. "package " name ": " (tostring err)))
-  (print (.. "|cffff6060FennelEdit package " name ": " (tostring err) "|r")))
+  (print (.. "|cffff6060Felmacs package " name ": " (tostring err) "|r")))
 
 (fn package.try [name]
   (let [(ok err) (pcall package.activate name)]
