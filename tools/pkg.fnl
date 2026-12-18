@@ -1,5 +1,5 @@
 (local fennel (require :fennel))
-(local [dir out globals] arg)
+(local [mode dir out a4 a5] arg)
 
 (fn read [path]
   (let [f (assert (io.open path :rb))
@@ -7,8 +7,14 @@
     (f:close)
     text))
 
-(fn sources []
-  (let [p (io.popen (.. "cd '" dir "' && find . -name '*.fnl' | sort"))
+(fn write [path text]
+  (os.execute (.. "mkdir -p '" (path:match "^(.*)/[^/]*$") "'"))
+  (let [f (assert (io.open path :wb))]
+    (f:write text)
+    (f:close)))
+
+(fn sources [root]
+  (let [p (io.popen (.. "cd '" root "' && find . -name '*.fnl' | sort"))
         found (icollect [line (p:lines)] (line:sub 2))]
     (p:close)
     found))
@@ -18,26 +24,64 @@
   (while (text:find (.. "]" eq "]") 1 true) (set eq (.. eq "=")))
   (.. "[" eq "[\n" text "]" eq "]"))
 
-(fn module-name [path]
-  (pick-values 1 (: (path:gsub "^/" "") :gsub "%.fnl$" "")))
+(fn lua-value [v]
+  (case (type v)
+    :string (string.format "%q" v)
+    :number (tostring v)
+    :boolean (tostring v)
+    :table (.. "{"
+               (table.concat (icollect [k x (pairs v)]
+                               (.. "[" (lua-value k) "]=" (lua-value x)))
+                             ",")
+               "}")
+    _ "nil"))
 
-(set fennel.macro-path (.. dir "/?.fnl;" fennel.macro-path))
-(local allowed (doto (icollect [k (pairs _G)] k)
-                 (table.insert :require)))
-(each [g (globals:gmatch "[^,]+")] (table.insert allowed g))
+(fn bundle [root fs-prefix module-prefix opts]
+  (let [shipped []
+        compiled []]
+    (each [_ path (ipairs (sources root))]
+      (let [text (read (.. root path))
+            fs-path (.. fs-prefix path)]
+        (table.insert shipped (string.format "[%q] = %s," fs-path (long text)))
+        (when (not (or (path:match "macros%.fnl$") (= path "/package.fnl")))
+          (let [name (.. module-prefix (pick-values 1 (: (: (path:gsub "^/" "") :gsub "%.fnl$" "") :gsub "/" ".")))
+                code (fennel.compileString text (doto {:filename fs-path :useMetadata true}
+                                                  (tset :allowedGlobals opts.allowed)))]
+            (table.insert compiled (string.format "compiled[%q] = function(...)\n%s\nend" name code))))))
+    (values (table.concat shipped "\n") (table.concat compiled "\n"))))
 
-(local out-lines ["local _, ns = ..." "ns.shipped = {"])
-(local compiled ["ns.compiled = {}"])
-(each [_ path (ipairs (sources))]
-  (let [text (read (.. dir path))
-        fs-path (.. "/" (dir:match "[^/]+$") path)]
-    (table.insert out-lines (string.format "[%q] = %s," fs-path (long text)))
-    (when (not (path:match "macros%.fnl$"))
-      (let [name (pick-values 1 (: (module-name path) :gsub "/" "."))
-            code (fennel.compileString text {:filename fs-path :allowedGlobals allowed :useMetadata true})]
-        (table.insert compiled (string.format "ns.compiled[%q] = function(...)\n%s\nend" name code))))))
-(table.insert out-lines "}")
-
-(let [f (assert (io.open out :wb))]
-  (f:write (table.concat out-lines "\n") "\n" (table.concat compiled "\n") "\n")
-  (f:close))
+(case mode
+  :core (let [globals a4
+              allowed (doto (icollect [k (pairs _G)] k) (table.insert :require))]
+          (each [g (globals:gmatch "[^,]+")] (table.insert allowed g))
+          (set fennel.macro-path (.. dir "/?.fnl;" fennel.macro-path))
+          (let [(shipped compiled) (bundle dir (.. "/" (dir:match "[^/]+$")) "" {: allowed})]
+            (write out (.. "local _, ns = ...\nns.shipped = {\n" shipped "\n}\nns.compiled = {}\nlocal compiled = ns.compiled\n"
+                           compiled "\n"))))
+  :package (let [core-lisp a4
+                 interface a5
+                 manifest (fennel.eval (read (.. dir "/package.fnl")))
+                 name (assert manifest.name "package.fnl needs a :name")
+                 folder (.. "FE-" name)]
+             (set fennel.macro-path (.. core-lisp "/?.fnl;" fennel.macro-path))
+             (table.insert fennel.macro-searchers 1
+                           (fn [module]
+                             (let [rest (module:match (.. "^" (pick-values 1 (name:gsub "%p" "%%%0")) "%.(.+)$"))
+                                   path (and rest (.. dir "/" (pick-values 1 (rest:gsub "%." "/")) ".fnl"))
+                                   f (and path (io.open path))]
+                               (when f
+                                 (f:close)
+                                 (values (fn [] (fennel.eval (read path) {:env :_COMPILER :filename path})) path)))))
+             (let [(shipped compiled) (bundle dir (.. "/pkg/" name) (.. name ".") {:allowed false})]
+               (write (.. out "/" folder "/" folder ".toc")
+                      (table.concat [(.. "## Interface: " interface)
+                                     (.. "## Title: FennelEdit: " name)
+                                     (.. "## Notes: " (or manifest.description ""))
+                                     (.. "## Version: " (or manifest.version "0"))
+                                     "## Dependencies: FennelEdit"
+                                     "package.lua" ""] "\n"))
+               (write (.. out "/" folder "/package.lua")
+                      (.. "local shipped = {\n" shipped "\n}\nlocal compiled = {}\n" compiled "\n"
+                          "FennelEdit.register(" (lua-value manifest) ", shipped, compiled)\n"))
+               (print (.. "built " folder))))
+  _ (error "usage: pkg core DIR OUT GLOBALS | pkg package DIR BUILD CORE-LISP INTERFACE"))

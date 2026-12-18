@@ -3,6 +3,26 @@
 (fn complain [what err]
   (print (.. "|cffff6060FennelEdit " what ": " (tostring err) "|r")))
 
+(set ns.pending [])
+
+(fn merge [p]
+  (let [addon ns.addon
+        pkg p.manifest.name]
+    (each [path text (pairs p.shipped)] (tset addon.shipped path text))
+    (each [module f (pairs p.compiled)] (tset addon.compiled module f))
+    (set addon.registered (or addon.registered {}))
+    (tset addon.registered pkg {:manifest p.manifest})))
+
+(set _G.FennelEdit
+     {:register (fn [manifest shipped compiled]
+                  (let [p {: manifest : shipped : compiled}]
+                    (if ns.started
+                        (do (merge p)
+                            (let [package (ns.addon.env.require :fe.package)]
+                              (when (package.wanted? manifest.name)
+                                (package.try manifest.name))))
+                        (table.insert ns.pending p))))})
+
 (fn loader [addon]
   (let [path "/lisp/fe/load.fnl"
         mine (. addon.db.files path)
@@ -27,12 +47,16 @@
       (startup.run)
       (print "|cff88ccff/fnl|r FennelEdit ready: /fe opens it, C-h ? for help"))))
 
+(fn login []
+  (each [_ p (ipairs ns.pending)] (merge p))
+  (set ns.pending [])
+  (set ns.started true)
+  ((. (ns.addon.env.require :fe.package) :start))
+  ((. (ns.addon.env.require :fe.desktop) :restore)))
+
 (fn try [what f]
   (let [(ok err) (pcall f)]
     (when (not ok) (complain what err))))
-
-(fn desktop [verb]
-  (fn [] ((. (ns.addon.env.require :fe.desktop) verb))))
 
 (local frame (CreateFrame :Frame))
 (frame:RegisterEvent :ADDON_LOADED)
@@ -44,5 +68,6 @@
                      :ADDON_LOADED (when (= loaded name)
                                      (self:UnregisterEvent :ADDON_LOADED)
                                      (try "boot" boot))
-                     :PLAYER_LOGIN (when ns.addon (try "desktop" (desktop :restore)))
-                     :PLAYER_LOGOUT (when ns.addon (try "desktop" (desktop :save))))))
+                     :PLAYER_LOGIN (when ns.addon (try "login" login))
+                     :PLAYER_LOGOUT (when ns.addon
+                                      (try "desktop" (fn [] ((. (ns.addon.env.require :fe.desktop) :save))))))))

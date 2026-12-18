@@ -44,18 +44,37 @@
     (icollect [line (out:gmatch "[^\n]+")]
       (line:sub 2))))
 
+(fn package-dirs [repo]
+  (let [dirs {}
+        p (io.popen (.. "ls -d '" repo "'/packages/*/ 2>/dev/null"))]
+    (each [dir (p:lines)]
+      (let [manifest (read (.. dir "package.fnl"))
+            name (and manifest (manifest:match ":name%s+\"([^\"]+)\""))]
+        (when name (tset dirs name dir))))
+    (p:close)
+    dirs))
+
+(fn destination [repo dirs path]
+  (let [core (path:match "^/lisp/(.+)$")
+        (pkg rest) (path:match "^/pkg/([^/]+)/(.+)$")]
+    (if core (.. repo "/addons/FennelEdit/lisp/" core)
+        (and pkg (. dirs pkg)) (.. (. dirs pkg) rest)
+        (.. repo "/fs" path))))
+
 (case verb
   :pull (let [db (load-sv sv-file)
-              files (or db.files {})]
+              files (or db.files {})
+              dirs (package-dirs root)]
           (var n 0)
           (each [path file (pairs files)]
-            (when (not= (read (.. root path)) file.text)
-              (write (.. root path) file.text)
-              (set n (+ n 1))
-              (print (.. "pulled " path))))
-          (each [_ path (ipairs (disk-files root))]
+            (let [to (destination root dirs path)]
+              (when (not= (read to) file.text)
+                (write to file.text)
+                (set n (+ n 1))
+                (print (.. "pulled " path " -> " to)))))
+          (each [_ path (ipairs (disk-files (.. root "/fs")))]
             (when (not (. files path))
-              (print (.. "only on disk " path))))
+              (print (.. "only on disk fs" path))))
           (print (.. n " changed from " sv-file)))
   :push (let [db (load-sv sv-file)
               old (or db.files {})

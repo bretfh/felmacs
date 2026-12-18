@@ -150,6 +150,8 @@
       (render b)
       b.menu
       ((. (require :fe.buffers) :render) b)
+      b.menu-packages
+      ((. (require :fe.package) :render) b)
       (and b.file (not b.modified))
       (do (set b.read-only false)
           (buffer.reset b (or (fs.read b.file) ""))

@@ -5,7 +5,7 @@
 (local load (or (. addon.tables :fe.load) {}))
 (tset addon.tables :fe.load load)
 (set load.modules (or load.modules {:fennel fennel :fe.addon addon}))
-(set load.path (or load.path ["/lisp/?.fnl" "/?.fnl"]))
+(set load.path ["/lisp/?.fnl" "/pkg/?.fnl" "/pkg/?/init.fnl" "/?.fnl"])
 (set addon.env (or addon.env (setmetatable {} {:__index _G})))
 (set load.env addon.env)
 

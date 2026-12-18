@@ -34,7 +34,7 @@
     (fn o.ClearFocus [self] (set self.focus false))
     (fn o.HasFocus [self] self.focus)
     (fn o.GetStringWidth [self] (* 7.8 (length self.text)))
-    (setmetatable o {:__index (fn [] (fn []))})))
+    (setmetatable o {:__index (fn [_ k] (when (and (= :string (type k)) (k:match "^%u")) (fn [])))})))
 
 (local named {})
 (set _G.CreateFrame (fn [kind name]
@@ -56,7 +56,17 @@
 (var reloads 0)
 (set _G.ReloadUI (fn [] (set reloads (+ reloads 1))))
 (local timers [])
-(set _G.C_Timer {:After (fn [_ f] (table.insert timers f))})
+(local cancelled [])
+(fn timer-handle [] (let [h {}] (fn h.Cancel [] (table.insert cancelled h)) h))
+(set _G.C_Timer {:After (fn [_ f] (table.insert timers f))
+                 :NewTimer (fn [] (timer-handle))
+                 :NewTicker (fn [] (timer-handle))})
+(local hooked {})
+(set _G.hooksecurefunc (fn [name f]
+                         (tset hooked name (+ 1 (or (. hooked name) 0)))
+                         (let [orig (. _G name)]
+                           (tset _G name (fn [...] (let [r (orig ...)] (f ...) r))))))
+(set _G.UnitName (fn [unit] (if (= unit :player) "Me" "Target")))
 (fn run-timers []
   (let [now (icollect [_ f (ipairs timers)] f)]
     (each [i (ipairs timers)] (tset timers i nil))
@@ -92,6 +102,7 @@
 
 (load-addon :FennelHello)
 (local edit (load-addon :FennelEdit))
+(load-addon :FE-hello)
 
 (fn fire [event]
   (each [_ frame (ipairs frames)]
@@ -125,7 +136,7 @@
       (box.scripts.OnTextChanged box true)
       (run-timers))))
 
-(local t {: check : printed? : fire : run-timers : key : typed
+(local t {: check : printed? : fire : run-timers : key : typed : cancelled : hooked
           :addon edit.addon :req edit.addon.env.require
           :reloads (fn [] reloads)})
 
@@ -134,7 +145,7 @@
     (when (not ok) (check (.. "suite raised: " (tostring err)) false))))
 
 (local leaked (icollect [k (pairs _G)]
-                (when (and (not (. before k)) (not (. named k)) (not (k:match "^SLASH_")))
+                (when (and (not (. before k)) (not (. named k)) (not (k:match "^SLASH_")) (not= k "FennelEdit"))
                   k)))
 (real-print (.. "globals leaked: " (if (= 0 (length leaked)) "none" (table.concat leaked ", "))))
 (each [_ ok (ipairs results)]

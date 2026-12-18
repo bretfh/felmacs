@@ -2,8 +2,10 @@ FENNEL_LUA ?= $(firstword $(wildcard $(GUIX_ENVIRONMENT)/share/lua/*/fennel.lua)
 MONO_FONT ?= $(GUIX_ENVIRONMENT)/share/fonts/truetype/DejaVuSansMono.ttf
 WOW ?= $(HOME)/.local/share/guix-sandbox-home/Games/battlenet/pfx/drive_c/Program Files (x86)/World of Warcraft/_forever_
 WOW_ADDONS ?= $(WOW)/Interface/AddOns
-GLOBALS = CreateFrame,C_Timer,ReloadUI,SlashCmdList,DEFAULT_CHAT_FRAME,UIParent,ChatFontNormal,IsControlKeyDown,IsAltKeyDown,IsShiftKeyDown,InCombatLockdown,time,date,loadstring,setfenv,getfenv
+GLOBALS = CreateFrame,C_Timer,hooksecurefunc,ReloadUI,SlashCmdList,DEFAULT_CHAT_FRAME,UIParent,ChatFontNormal,IsControlKeyDown,IsAltKeyDown,IsShiftKeyDown,InCombatLockdown,time,date,loadstring,setfenv,getfenv
 ADDONS = $(notdir $(wildcard addons/*))
+PACKAGES = $(wildcard packages/*)
+INTERFACE = 16001
 SV = FennelEdit
 SV_FILE = $(shell ls -t "$(WOW)"/WTF/Account/*/SavedVariables/$(SV).lua 2>/dev/null | head -1)
 RUNNING = pgrep -f "[W]ow.exe" >/dev/null
@@ -18,12 +20,15 @@ all:
 	    fennel --globals $(GLOBALS) --compile $$f > build/$$a/$$(basename $$f .fnl).lua || exit 1; \
 	  done; \
 	  if [ -d addons/$$a/lisp ]; then \
-	    fennel tools/pkg.fnl addons/$$a/lisp build/$$a/lisp.lua "$(GLOBALS)" || exit 1; \
+	    fennel tools/pkg.fnl core addons/$$a/lisp build/$$a/lisp.lua "$(GLOBALS)" || exit 1; \
 	  fi; \
 	  if grep -qx 'fennel-wow.lua' addons/$$a/$$a.toc; then \
 	    cat wrap/head.lua $(FENNEL_LUA) wrap/tail.lua > build/$$a/fennel-wow.lua; \
 	    mkdir -p build/$$a/fonts && cp $(MONO_FONT) build/$$a/fonts/ && chmod u+w build/$$a/fonts/*; \
 	  fi; \
+	done
+	for p in $(PACKAGES); do \
+	  fennel tools/pkg.fnl package $$p build addons/FennelEdit/lisp $(INTERFACE) || exit 1; \
 	done
 	mkdir -p build/tools
 	for f in tools/sv.fnl test/*.fnl; do fennel --compile $$f > build/tools/$$(basename $$f .fnl).lua || exit 1; done
@@ -34,17 +39,18 @@ test: all
 	printf ';; "quoted" \\ back\n\ttab\n' > build/rt/a/init.fnl
 	lua build/tools/sv.lua push build/rt/sv.lua build/rt/a
 	lua build/tools/sv.lua pull build/rt/sv.lua build/rt/b
-	diff -r build/rt/a build/rt/b && echo "ok   sv push/pull round trip"
-	lua build/tools/wow.lua build build/rt/sv.lua load-test buffer-test editor-test simple-test search-test fennel-mode-test fennel-tools-test dired-test window-test desktop-test view-test
+	diff -r build/rt/a build/rt/b/fs && echo "ok   sv push/pull round trip"
+	lua build/tools/wow.lua build build/rt/sv.lua load-test buffer-test editor-test simple-test search-test fennel-mode-test fennel-tools-test dired-test package-test window-test desktop-test view-test
 
 dev: all
 	mkdir -p "$(WOW_ADDONS)"
-	for a in $(ADDONS); do \
-	  rm -rf "$(WOW_ADDONS)/$$a" && cp -r build/$$a "$(WOW_ADDONS)/$$a"; \
+	for d in build/*/; do \
+	  a=$$(basename $$d); \
+	  if [ -f "build/$$a/$$a.toc" ]; then rm -rf "$(WOW_ADDONS)/$$a" && cp -r "build/$$a" "$(WOW_ADDONS)/$$a"; fi; \
 	done
 
 pull: all
-	lua build/tools/sv.lua pull "$(SV_FILE)" fs
+	lua build/tools/sv.lua pull "$(SV_FILE)" .
 
 push: all
 	@if $(RUNNING) && [ -z "$(FORCE)" ]; then \
