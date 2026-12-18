@@ -1,6 +1,5 @@
 (import-macros {: defmodule : defcommand : define-major-mode : defkeys} :fe.macros)
 (local fennel (require :fennel))
-(local load (require :fe.load))
 (local buffer (require :fe.buffer))
 (local mode (require :fe.mode))
 (local editor (require :fe.editor))
@@ -109,14 +108,14 @@
   "Read an expression, evaluate it, and look inside its value."
   (minibuffer.read "Inspect: "
                    (fn [code]
-                     (let [(ok v) (pcall fennel.eval code (load.options "inspect"))]
+                     (let [(ok v) (pcall (. (require :fe.fennel-mode) :evaluate) b code)]
                        (if ok (inspector.open v) (editor.message (.. "|cffff6060" (tostring v) "|r")))))
                    nil {:history :eval}))
 
 (defcommand inspect-last-sexp [b]
   "Evaluate the expression before point and look inside its value."
   (let [fm (require :fe.fennel-mode)
-        (ok v) (pcall fennel.eval (fm.sexp-before b) (load.options (or b.file b.name)))]
+        (ok v) (pcall fm.evaluate b (fm.sexp-before b))]
     (if ok (inspector.open v) (editor.message (.. "|cffff6060" (tostring v) "|r")))))
 
 (defcommand backtrace-inspect-frame [b]

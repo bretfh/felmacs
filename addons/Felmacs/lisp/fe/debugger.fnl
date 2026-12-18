@@ -143,7 +143,9 @@
   "Evaluate an expression with the frame's locals and upvalues; they are a copy taken when it failed."
   (let [f (frame-at b)]
     (when f
-      (let [env (setmetatable {} {:__index load.env})]
+      (let [ns (require :fe.ns)
+            space (and f.source (ns.get (. ns.paths f.source)))
+            env (setmetatable {} {:__index (or (?. space :env) load.env)})]
         (each [_ [n v] (ipairs (or f.upvalues []))] (tset env n v))
         (each [_ [n v] (ipairs (or f.locals []))] (tset env n v))
         (minibuffer.read "Eval in frame: "

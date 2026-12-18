@@ -1,19 +1,25 @@
 (local [build & args] arg)
-(local {: install : read} ((assert (loadfile (.. build "/tools/wow-stub.lua")))))
+(local (stub compiler) ...)
+(local {: install : read} (or stub ((assert (loadfile (.. build "/tools/wow-stub.lua"))))))
 
-(local opts {:sv (.. (or (os.getenv "HOME") ".") "/.local/share/felmacs/FelmacsDB.lua")})
+(local opts {:steps []})
 (var i 1)
 (while (<= i (length args))
   (let [a (. args i)]
     (case a
-      "--sv" (do (set opts.sv (. args (+ i 1))) (set i (+ i 1)))
-      "--keys" (do (set opts.keys (. args (+ i 1))) (set i (+ i 1)))
-      "--eval" (do (set opts.eval (. args (+ i 1))) (set i (+ i 1)))
-      "--size" (do (set opts.size (. args (+ i 1))) (set i (+ i 1)))
+      "--sv" (do (set opts.sv (assert (. args (+ i 1)) "--sv needs a file")) (set i (+ i 1)))
+      (where (or "--keys" "--eval"))
+      (do (set i (+ i 1)) (table.insert opts.steps [a (assert (. args i) (.. a " needs an argument"))]))
+      "--repl" (set opts.repl true)
+      "--size" (do (set opts.size (assert (. args (+ i 1)) "--size needs rows x columns")) (set i (+ i 1)))
+      "--fresh" (set opts.fresh true)
       "--screen" (set opts.screen true)
       _ (error (.. "unknown option " a))))
   (set i (+ i 1)))
-(local batch (or opts.keys opts.eval opts.screen))
+(local batch (or opts.repl (< 0 (length opts.steps)) opts.screen))
+
+(when (and (not batch) (not opts.sv) (not opts.fresh))
+  (set opts.sv (.. (or (os.getenv "HOME") ".") "/.local/share/felmacs/FelmacsDB.lua")))
 
 (fn serialize [value indent]
   (case (type value)
@@ -32,17 +38,18 @@
     _ "nil"))
 
 (fn save-db []
-  (os.execute (.. "mkdir -p '" (opts.sv:match "^(.*)/[^/]*$") "'"))
+  (let [dir (opts.sv:match "^(.+)/[^/]*$")]
+    (when dir (os.execute (.. "mkdir -p -- '" (dir:gsub "'" "'\\''") "'"))))
   (let [f (assert (io.open opts.sv :wb))]
     (f:write (.. "\nFelmacsDB = " (serialize _G.FelmacsDB "") "\n"))
     (f:close)))
 
-(let [f (io.open opts.sv)]
+(let [f (and opts.sv (not opts.fresh) (io.open opts.sv))]
   (when f
     (f:close)
     ((assert (loadstring (read opts.sv))))))
 
-(local w (install build))
+(local w (install build compiler))
 (when batch (w.quiet))
 (local edit (w.load-addon :Felmacs))
 (each [_ name (ipairs (w.addons))] (w.load-addon name))
@@ -51,32 +58,60 @@
 
 (local req edit.addon.env.require)
 (local editor (req :fe.editor))
+(assert editor.current (table.concat w.printed "\n"))
 (local tty (req :fe.tty))
 (local fennel (req :fennel))
 
+(set edit.addon.env.sim {:fire w.fire :units w.units :target w.target :advance w.advance})
+
 (fn size []
-  (if opts.size
+  (if (and batch (not opts.size)) (values 24 80)
+      opts.size
       (let [(r c) (opts.size:match "(%d+)x(%d+)")] (values (tonumber r) (tonumber c)))
+      (= opts.last-size (os.time)) (values opts.rows opts.cols)
       (let [p (io.popen "stty size < /dev/tty 2>/dev/null")
             out (p:read "*a")]
         (p:close)
         (let [(r c) (out:match "(%d+)%s+(%d+)")]
-          (values (or (tonumber r) 24) (or (tonumber c) 80))))))
+          (set opts.last-size (os.time))
+          (set opts.rows (or (tonumber r) 24))
+          (set opts.cols (or (tonumber c) 80))
+          (values opts.rows opts.cols)))))
 
 (fn finish []
   (w.fire :PLAYER_LOGOUT)
-  (save-db))
+  (when opts.sv (save-db)))
 
 (if batch
-    (do (when opts.keys (editor.keys-in opts.keys) (w.run-timers))
-        (when opts.eval
-          (let [load (req :fe.load)
-                (ok value) (pcall fennel.eval opts.eval (load.options "--eval"))]
-            (w.real-print (if ok (fennel.view value) (.. "error: " (tostring value))))))
+    (do (each [_ [flag text] (ipairs opts.steps)]
+          (if (= flag "--keys")
+              (editor.keys-in text)
+              (let [(ok value) (pcall (. (req :fe.ns) :eval) text "--eval" editor.current)]
+                (when (not ok) (set opts.failed true))
+                (if ok (w.real-print (fennel.view value)) (io.stderr:write (.. "error: " (tostring value) "\n")))))
+          (w.run-timers))
+        (when opts.repl
+          (let [repl (req :fe.repl)
+                ns (req :fe.ns)
+                session editor.current]
+            (var code "")
+            (var done false)
+            (while (not done)
+              (io.write (if (= code "") (.. (ns.context session) "> ") "... "))
+              (io.flush)
+              (let [line (io.read "*l")]
+                (if line
+                    (do (set code (.. code line "\n"))
+                        (when (repl.complete? code)
+                          (each [_ result (ipairs (repl.eval code session))] (w.real-print result))
+                          (w.run-timers)
+                          (set code "")))
+                    (set done true))))))
         (when opts.screen
           (let [(r c) (size)]
             (w.real-print (tty.text (tty.draw r c)))))
-        (finish))
+        (finish)
+        (when opts.failed (os.exit 1)))
     (let [stdin io.stdin
           next-byte (fn [] (let [c (stdin:read 1)] (and c (string.byte c))))
           step (fn []
@@ -97,11 +132,15 @@
                  (step))
                (set editor.recursive outer))))
       (set _G.print (fn [...] (editor.log (table.concat (icollect [_ v (ipairs [...])] (tostring v)) " "))))
+      (local p (io.popen "stty -g < /dev/tty"))
+      (local saved (p:read "*l"))
+      (p:close)
+      (assert saved "make run needs a terminal. Try make repl or --screen.")
       (os.execute "stty raw -echo < /dev/tty")
       (io.write "\027[?1049h")
       (let [(ok err) (pcall (fn []
                               (while (not tty.quit) (step))))]
         (io.write "\027[0m\027[?1049l")
-        (os.execute "stty sane < /dev/tty")
+        (os.execute (.. "stty " saved " < /dev/tty"))
         (finish)
         (when (not ok) (io.stderr:write (.. (tostring err) "\n"))))))

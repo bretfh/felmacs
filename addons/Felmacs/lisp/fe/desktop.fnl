@@ -19,7 +19,7 @@
         :buffers (icollect [_ name (ipairs editor.order)]
                    (let [b (. editor.buffers name)]
                      (when (not= name "*Messages*")
-                       {:name b.name :file b.file :text b.text :point b.point :mark b.mark
+                       {:name b.name :file b.file :namespace b.namespace :text b.text :point b.point :mark b.mark
                         :mode b.mode :minors (minors b) :modified b.modified
                         :read-only b.read-only})))}))
 
@@ -29,6 +29,7 @@
     (set b.read-only false)
     (set b.text (or disk saved.text))
     (set b.file saved.file)
+    (set b.namespace saved.namespace)
     (set b.point (math.min saved.point (length b.text)))
     (set b.mark saved.mark)
     (set b.undo [[]])

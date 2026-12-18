@@ -1,6 +1,5 @@
 (import-macros {: defmodule : defcommand} :fe.macros)
 (local fennel (require :fennel))
-(local load (require :fe.load))
 (local fs (require :fe.fs))
 (local view (require :fe.view))
 (defmodule game :fe.game)
@@ -16,7 +15,7 @@
           (game.say (fennel.view value))))))
 
 (fn game.eval [code]
-  (report (pcall fennel.eval code (load.options "/fnl"))))
+  (report (pcall (. (require :fe.ns) :eval) code "/fnl" game)))
 
 (fn game.fe [msg]
   (let [(verb arg) (msg:match "^%s*(%S*)%s*(.-)%s*$")]

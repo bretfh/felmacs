@@ -49,7 +49,7 @@
       (box.scripts.OnTextChanged box true)
       (w.run-timers))))
 
-(local t {: check : printed? :fire w.fire :run-timers w.run-timers : key : typed
+(local t {: check : printed? :fire w.fire :advance w.advance :target w.target :units w.units :run-timers w.run-timers : key : typed
           :cancelled w.cancelled :hooked w.hooked
           :addon edit.addon :req edit.addon.env.require
           :reloads (fn [] w.reloads) : host-debug})

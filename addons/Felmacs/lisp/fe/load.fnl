@@ -11,7 +11,7 @@
 
 (fn load.read [path]
   (let [mine (. addon.db.files path)]
-    (if mine mine.text (. addon.shipped path))))
+    (if mine mine.text (or (and addon.read-source (addon.read-source path)) (. addon.shipped path)))))
 
 (fn load.mine? [path]
   (not= nil (. addon.db.files path)))
@@ -36,7 +36,10 @@
 (fn load.run [path ...]
   (let [text (load.read path)]
     (assert text (.. "no file " path))
-    (fennel.eval text (load.options path) ...)))
+    (if (and (not= path "/lisp/fe/dialect.fnl")
+             ((. (load.require :fe.dialect) :header?) text))
+        ((. (load.require :fe.ns) :run) path text ...)
+        (fennel.eval text (load.options path) ...))))
 
 (fn load.module [name defaults]
   (let [t (or (. addon.tables name) defaults)]
@@ -77,12 +80,16 @@
           (. load.modules name)))))
 
 (fn load.reload [name]
-  (tset load.modules name nil)
-  (tset fennel.macro-loaded name nil)
-  (let [value (load.require name)]
-    (let [(ok hook) (pcall load.require :fe.hook)]
-      (when ok (hook.run :module-loaded name)))
-    value))
+  (let [before (. load.modules name)]
+    (tset load.modules name nil)
+    (tset fennel.macro-loaded name nil)
+    (let [(ok value) (pcall load.require name)]
+      (when (not ok)
+        (tset load.modules name before)
+        (error value 0))
+      (let [(ok hook) (pcall load.require :fe.hook)]
+        (when ok (hook.run :module-loaded name)))
+      value)))
 
 (fn load.macro-searcher [name]
   (let [path (load.find name)]

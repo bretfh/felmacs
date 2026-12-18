@@ -1,5 +1,6 @@
 (import-macros {: defmodule : defcommand : defkeys} :fe.macros)
 (local fennel (require :fennel))
+(local ns (require :fe.ns))
 (local buffer (require :fe.buffer))
 (local fs (require :fe.fs))
 (local mode (require :fe.mode))
@@ -13,11 +14,11 @@
 (local forms ["fn" "local" "var" "global" "macro" "defcommand" "defvar" "defcustom"
               "define-major-mode" "define-minor-mode" "defmodule"])
 
-(fn xref.search [name]
+(fn xref.search [name ?path]
   (let [quoted (pick-values 1 (name:gsub "%p" "%%%0"))]
     (accumulate [found nil _ path (ipairs (fs.paths))]
       (or found
-          (when (path:match "%.fnl$")
+          (when (and (or (not ?path) (= path ?path)) (path:match "%.fnl$"))
             (let [text (fs.read path)]
               (accumulate [hit nil _ form (ipairs forms)]
                 (or hit
@@ -26,10 +27,14 @@
                         {: path :line (+ 1 (select 2 (: (text:sub 1 at) :gsub "\n" "")))}))))))))))
 
 (fn xref.locate [name]
-  (let [record (or (command.get name) (. custom.vars name)
+  (let [(alias key) (name:match "^([^.]+)%.(.+)$")
+        module (and alias (?. ns.spaces (ns.context editor.current) :aliases alias))
+        record (or (ns.record editor.current name) (command.get name) (. custom.vars name)
                    (. mode.majors name) (. mode.minors name))]
     (if (and record record.file (fs.exists? record.file))
         {:path record.file :line record.line}
+        module (let [path ((. (require :fe.load) :find) module)]
+                 (when path (xref.search (.. (module:match "[^.]+$") "." key) path)))
         (xref.search name))))
 
 (fn xref.visit [where]
@@ -62,11 +67,16 @@
 
 (fn xref.describe [name]
   (let [c (command.get name)
+        definition (ns.record editor.current name)
         v (. custom.vars name)
         value (fennel-mode.resolve name)
         (args doc) (fennel-mode.describe value)
         where (xref.locate name)
         parts []]
+    (when definition
+      (table.insert parts (.. definition.id " (" definition.kind ")"))
+      (when (and definition.doc (not (or doc c v))) (table.insert parts definition.doc))
+      (when (not= :function (type value)) (table.insert parts (fennel.view value {:depth 2}))))
     (when c (table.insert parts (.. name " is a command.\n\n" (or c.doc "Not documented."))))
     (when v (table.insert parts (.. name " is a variable; its value is " (fennel.view (custom.get name))
                                     ".\n\n" (or v.doc "Not documented."))))

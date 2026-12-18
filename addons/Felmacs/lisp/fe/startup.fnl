@@ -7,7 +7,7 @@
 (defmodule startup :fe.startup)
 
 (each [_ name (ipairs [:fe.minibuffer :fe.simple :fe.sexp :fe.indent :fe.files :fe.buffers :fe.help
-                       :fe.isearch :fe.replace :fe.fennel-mode :fe.repl :fe.xref :fe.dired :fe.kmacro :fe.condition :fe.debugger :fe.advice :fe.inspector :fe.package :fe.theme :fe.window :fe.view :fe.game :fe.desktop])]
+                       :fe.isearch :fe.replace :fe.fennel-mode :fe.suggest :fe.repl :fe.xref :fe.dired :fe.kmacro :fe.condition :fe.debugger :fe.advice :fe.inspector :fe.package :fe.theme :fe.window :fe.view :fe.game :fe.desktop :fe.explore :fe.tools :fe.notes])]
   (require name))
 
 (local init-text
@@ -21,6 +21,9 @@
 ;; C-x C-b  list buffers     C-x k    close       M-x    run a command
 ;; C-SPC    mark   C-w kill  M-w copy  C-y yank   C-/    undo
 ;; C-g      cancel           Esc      give the keys back to the game
+;;
+;; C-c C-z opens the REPL. Try (in-ns :hello.init) then (unit.snapshot :target).
+;; M-x list-namespaces shows live code. M-x trace-events records game events.
 ;;
 ;; Help: C-h ? lists it all. C-h k a key, C-h f a command, C-h m this mode.
 ;;

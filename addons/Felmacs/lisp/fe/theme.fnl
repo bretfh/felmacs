@@ -15,6 +15,8 @@
    :modeline "292b3d" :modeline-text "d9def2" :modeline-inactive "1a1b26"
    :modeline-inactive-text "7f8c98" :minibuffer-prompt "7aa2f7" :truncation "7f8c98"
    :isearch "e0af68aa" :lazy-highlight "7aa2f744" :completion "1e2030f2"
+   :definition "82aaff" :call "82daca" :binding "c0caf5" :namespace "bb9af7"
+   :ghost "818aa7" :completion-count "a1aaca" :completion-selected "f2c877"
    :error "ff6060" :warning "ffcc00"})
 
 (theme.define :fe-light
@@ -25,6 +27,8 @@
    :modeline "d8dce4" :modeline-text "2e3440" :modeline-inactive "eceef2"
    :modeline-inactive-text "8a8f98" :minibuffer-prompt "3060c0" :truncation "9aa0aa"
    :isearch "e0a040aa" :lazy-highlight "3060c033" :completion "ffffffee"
+   :definition "155a99" :call "006d6a" :binding "435989" :namespace "7b3594"
+   :ghost "788299" :completion-count "4e5a78" :completion-selected "9b4400"
    :error "c62828" :warning "b07000"})
 
 (defcustom theme.name "fe-dark" "The color theme: a name in theme.themes." :type :string)

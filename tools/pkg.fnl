@@ -1,5 +1,6 @@
 (local fennel (require :fennel))
 (local [mode dir out a4 a5] arg)
+(local dialect (fennel.dofile "addons/Felmacs/lisp/fe/dialect.fnl"))
 
 (fn read [path]
   (let [f (assert (io.open path :rb))
@@ -45,9 +46,12 @@
         (table.insert shipped (string.format "[%q] = %s," fs-path (long text)))
         (when (not (or (path:match "macros%.fnl$") (= path "/package.fnl")))
           (let [name (.. module-prefix (pick-values 1 (: (: (path:gsub "^/" "") :gsub "%.fnl$" "") :gsub "/" ".")))
-                code (fennel.compileString text (doto {:filename fs-path :useMetadata true :correlate true}
+                (space _ body) (dialect.split fennel text)
+                code (fennel.compileString (if space (.. dialect.prefix body) text) (doto {:filename fs-path :useMetadata true :correlate true}
                                                   (tset :allowedGlobals opts.allowed)))]
-            (table.insert compiled (string.format "compiled[%q] = %s" name (long code)))))))
+            ;; Namespaces need a per-namespace environment at runtime.
+            (when (not space)
+              (table.insert compiled (string.format "compiled[%q] = %s" name (long code))))))))
     (values (table.concat shipped "\n") (table.concat compiled "\n"))))
 
 (case mode

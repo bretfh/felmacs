@@ -117,6 +117,7 @@
 (fn package.teardown [name]
   (let [ctx (. package.contexts name)]
     (when ctx
+      ((. (require :fe.ns) :detach) name)
       (for [i (length ctx.teardown) 1 -1]
         (pcall (. ctx.teardown i)))
       (let [events (. package.frames (.. name "/events"))]
@@ -232,10 +233,28 @@
     (when (. package.failed name) (table.insert lines (.. "Failed: " (. package.failed name))))
     (when ctx
       (table.insert lines "")
-      (table.insert lines (.. "Events: " (table.concat (doto (icollect [e (pairs ctx.events)] e) table.sort) " ")))
-      (table.insert lines (.. "Slash commands: " (table.concat (doto (icollect [c (pairs ctx.slashes)] c) table.sort) " ")))
-      (table.insert lines (.. "Hooks: " (table.concat ctx.hooked " ")))
-      (table.insert lines (.. "Frames: " (length ctx.frames))))
+      (let [spaces (require :fe.ns)
+            events (collect [key (pairs ctx.events)] key true)
+            slashes (collect [key (pairs ctx.slashes)] key true)
+            hooks (icollect [_ k (ipairs ctx.hooked)] k)]
+        (var frames (length ctx.frames))
+        (each [_ n (pairs spaces.spaces)]
+          (when (= n.owner name)
+            (table.insert lines (.. "Namespace: " n.name))
+            (each [_ d (pairs n.defs)]
+              (when d.stop
+                (case d.kind
+                  :event (tset events d.spec true)
+                  :signal (each [_ ev (ipairs d.spec)] (tset events ev true))
+                  :slash (tset slashes d.spec true)
+                  :hook (table.insert hooks d.spec)
+                  :view (set frames (+ frames 1))
+                  _ nil)))))
+        (fn keys [items] (table.concat (doto (icollect [k (pairs items)] k) table.sort) " "))
+        (table.insert lines (.. "Events: " (keys events)))
+        (table.insert lines (.. "Slash commands: " (keys slashes)))
+        (table.insert lines (.. "Hooks: " (table.concat hooks " ")))
+        (table.insert lines (.. "Frames: " frames))))
     (table.insert lines "")
     (table.insert lines "Files (* your edits):")
     (each [_ p (ipairs (package.files name))]

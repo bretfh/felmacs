@@ -2,6 +2,7 @@
 (local buffer (require :fe.buffer))
 (local mode (require :fe.mode))
 (local editor (require :fe.editor))
+(local suggest (require :fe.suggest))
 (local theme (require :fe.theme))
 (local window (require :fe.window))
 (local minibuffer (require :fe.minibuffer))
@@ -65,15 +66,17 @@
         rows (math.max 1 (- slot.h 1))
         point (math.min (window.point w) (buffer.size b))
         (line col) (buffer.line-col b point)
+        reserve (if (and selected? (> rows 1) (suggest.current b)) 1 0)
         top (let [t (window.top w)]
               (if (< line t) line
-                  (<= (+ t rows) line) (+ (- line rows) 1)
+                  (<= (+ t rows) (+ line reserve)) (+ (- line rows) 1 reserve)
                   t))
         gutter (if (. b.minor :display-line-numbers) (+ (length (tostring (buffer.line-count b))) 1) 0)
         text-cols (math.max 1 (- slot.w gutter))
         hs (view.hscroll col w.hscroll text-cols)
         font-lock (mode.inherited b.mode :font-lock)
         painted (if font-lock (font-lock b top (+ top rows -1)) {})
+        bar (when selected? (suggest.paint b painted line col top rows text-cols))
         (from to) (when selected? (buffer.region b))
         parens (when (and selected? (. b.minor :show-paren)) (view.paren-pair b point))
         x0 (+ slot.x 1)
@@ -83,10 +86,16 @@
     (when selected? (set editor.rows rows))
     (for [row 1 rows]
       (let [i (+ top row -1)
-            t (buffer.line-text b i)
+            t (if (= i bar) "" (buffer.line-text b i))
             y (+ y0 row -1)]
-        (when t
-          (let [offset (buffer.line-offset b i)
+        (if (= i bar)
+            (do (paint-bg g y x0 slot.w :completion)
+                (var x (+ x0 gutter))
+                (each [_ [face word] (ipairs (. painted i))]
+                  (text g y x word face)
+                  (set x (+ x (length word)))))
+            t
+            (let [offset (buffer.line-offset b i)
                 cs (chars (or (. painted i) [[:default t]]))
                 left? (< 0 hs)
                 right? (< (+ hs text-cols) (length cs))]
@@ -115,7 +124,7 @@
                     (paint-bg g y (+ x0 gutter (- a hs)) (- z a) face)))))))))
     (each [_ pos (ipairs (or parens []))]
       (let [(pl pc) (buffer.line-col b pos)]
-        (when (and (<= top pl) (< pl (+ top rows)) (<= hs pc) (< pc (+ hs text-cols)))
+        (when (and (not= pl bar) (<= top pl) (< pl (+ top rows)) (<= hs pc) (< pc (+ hs text-cols)))
           (paint-bg g (+ y0 (- pl top)) (+ x0 gutter (- pc hs)) 1 :show-paren))))
     (let [y (+ y0 rows)
           face (if selected? :modeline :modeline-inactive)
@@ -217,7 +226,8 @@
                 (let [ps (table.concat params)
                       [p1 p2] (icollect [x (ps:gmatch "[^;]+")] x)
                       final (and f (string.char f))]
-                  (if (= final "~")
+                  (if (= final "Z") "S-TAB"
+                      (= final "~")
                       (with-mods (or (. tilde-keys p1) (.. "<" ps "~>")) p2)
                       (with-mods (or (. csi-keys final) (.. "<" (or final "?") ">")) p2))))
               (= c 27) "C-g"
