@@ -25,6 +25,8 @@ The keys are Emacs's. Some to start with:
 
 `C-h ?` lists the help commands, which describe every command, key and mode.
 
+When code breaks, `*Backtrace*` shows the stack, each frame with its file, line and locals. `(debug)` is a breakpoint, `M-x inspect` (or `C-c C-i`) looks inside any value, and `advice-add` wraps any function or command. Fennel code also gets `unwind-protect`, `binding` and Lisp-style conditions with restarts, all from `fe.macros`.
+
 Your files live in the game's saved data. `/init.fnl` runs at login. The editor's own source is at `/lisp/fe/`: change it, press `C-c C-r`, and it runs your version. Delete your copy to go back to the shipped one.
 
 ## Packages
