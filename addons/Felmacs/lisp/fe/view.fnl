@@ -333,6 +333,26 @@
 (set view.on-key on-key)
 (set view.on-text on-text)
 
+(fn minimize-button [frame]
+  (let [b (CreateFrame :Button nil frame)
+        bar (texture b :ARTWORK)
+        hover (texture b :HIGHLIGHT)]
+    (b:SetSize 20 18)
+    (b:EnableMouse true)
+    (b:SetPoint :BOTTOMRIGHT -16 1)
+    (bar:SetSize 11 2)
+    (bar:SetPoint :CENTER)
+    (bar:SetColorTexture 0.62 0.68 0.79 1)
+    (hover:SetAllPoints)
+    (hover:SetColorTexture 1 1 1 0.15)
+    (b:SetScript :OnClick (fn [] (_G.GameTooltip:Hide) (view.minimize)))
+    (b:SetScript :OnEnter (fn [self]
+                             (_G.GameTooltip:SetOwner self :ANCHOR_TOP)
+                             (_G.GameTooltip:SetText "Minimize Felmacs")
+                             (_G.GameTooltip:Show)))
+    (b:SetScript :OnLeave (fn [] (_G.GameTooltip:Hide)))
+    b))
+
 (fn make-frame []
   (let [frame (CreateFrame :Frame "FelmacsWindow" UIParent "BackdropTemplate")
         input (CreateFrame :EditBox "FelmacsInput" frame)
@@ -377,7 +397,8 @@
     (input:SetScript :OnEditFocusGained (fn [] (view.render)))
     (input:SetScript :OnEditFocusLost (fn [] (view.render)))
     (f.echo:SetPoint :BOTTOMLEFT pad 5)
-    (f.echo:SetPoint :RIGHT (- pad) 0)
+    (set f.minimize (minimize-button frame))
+    (f.echo:SetPoint :RIGHT -40 0)
     (measure f)
     (frame:Hide)
     f))
@@ -406,11 +427,17 @@
     (window.ensure)
     (f.frame:Show)
     (render)
-    (C_Timer.After 0 (fn [] (f.input:SetFocus) (render)))))
+    (C_Timer.After 0 (fn [] (when (f.frame:IsShown) (f.input:SetFocus) (render))))))
+
+(fn view.minimize []
+  (let [f view.frame]
+    (when f
+      (f.input:ClearFocus)
+      (f.frame:Hide))))
 
 (fn view.toggle []
   (let [f (frame)]
-    (if (f.frame:IsShown) (f.frame:Hide) (view.open nil))))
+    (if (f.frame:IsShown) (view.minimize) (view.open nil))))
 
 (fn scale [size]
   (custom.set "view.font-size" (math.max 8 (math.min 32 size)))

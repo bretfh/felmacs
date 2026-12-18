@@ -1,6 +1,25 @@
-(fn [{: check : req : key : typed : run-timers}]
+(fn [{: check : req : key : typed : run-timers : addon}]
   (local e (req :fe.editor))
   (local fs (req :fe.fs))
+  (let [button _G.FelmacsMinimapButton
+        map _G.Minimap]
+    (check "the minimap launcher is on the lower left rim"
+           (and (= button.parent map) (< button.anchor-x 0) (< button.anchor-y 0)))
+    (button.scripts.OnEnter button)
+    (check "the minimap tooltip identifies Felmacs" (= _G.GameTooltip.text "Felmacs"))
+    (button.scripts.OnDragStart button)
+    (button.scripts.OnUpdate button)
+    (button.scripts.OnDragStop button)
+    (check "dragging accounts for UI scale and stops polling on release"
+           (and (= button.anchor-x 75) (= button.anchor-y 0)
+                (= addon.db.minimap.x 1) (not button.scripts.OnUpdate)))
+    (map:SetSize 160 160)
+    (map.scripts.OnSizeChanged map)
+    (check "the launcher stays on the rim after resizing" (= button.anchor-x 85))
+    (set button.anchor-x 0)
+    ((. (req :fe.load) :reload) :fe.minimap)
+    (check "reloading the module reuses the button and restores its position"
+           (and (= button _G.FelmacsMinimapButton) (= button.anchor-x 85))))
   (SlashCmdList.FENNELEDIT "/t.fnl")
   (run-timers)
   (let [box _G.FelmacsInput]
@@ -26,6 +45,27 @@
                   (= bg.offset-y (. f.list.rows 1 :offset-y)))))
     (typed "undo")
     (check "the minibuffer reads typing" (= e.minibuffer.text "undo"))
+    (let [button _G.FelmacsMinimapButton
+          minus (. (req :fe.view) :frame :minimize)
+          editing e.minibuffer.return
+          point editing.point]
+      (minus.scripts.OnEnter minus)
+      (minus.scripts.OnClick minus)
+      (check "minimize releases focus and leaves the launcher available"
+             (and (not _G.FelmacsWindow.shown) (not box.focus) button.shown (not _G.GameTooltip.shown)))
+      (button.scripts.OnClick button)
+      (run-timers)
+      (check "the minimap restores the active completion, buffer and point"
+             (and _G.FelmacsWindow.shown box.focus (= e.minibuffer.text "undo")
+                  (= editing e.minibuffer.return) (= editing.point point)))
+      (button.scripts.OnClick button)
+      (SlashCmdList.FENNELEDIT "")
+      (button.scripts.OnClick button)
+      (run-timers)
+      (check "quick toggles never focus a hidden window"
+             (and (not _G.FelmacsWindow.shown) (not box.focus)))
+      (button.scripts.OnClick button)
+      (run-timers))
     (key :ENTER) (run-timers)
     (check "M-x undo from the window" (= e.current.text ""))
     (let [f (. (req :fe.view) :frame)

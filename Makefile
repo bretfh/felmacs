@@ -43,7 +43,7 @@ all: check-deps
 	    $(DRIVER) --bundle core addons/$$a/lisp build/$$a/lisp.lua "$(GLOBALS)"; \
 	  fi; \
 	  if grep -qx 'fennel-wow.lua' addons/$$a/$$a.toc; then \
-	    cat wrap/head.lua "$(FENNEL_LUA)" wrap/tail.lua > build/$$a/fennel-wow.lua; \
+	    "$(LUA)" tools/bundle-fennel.lua < "$(FENNEL_LUA)" > build/$$a/fennel-wow.lua; \
 	    mkdir -p build/$$a/fonts build/$$a/licenses; \
 	    cp "$(MONO_FONT)" build/$$a/fonts/DejaVuSansMono.ttf; \
 	    cp LICENSE build/$$a/LICENSE; cp "$(FENNEL_LICENSE)" build/$$a/licenses/fennel.txt; \
@@ -68,7 +68,7 @@ test: all
 	"$(LUA)" build/tools/wow.lua build build/rt/sv.lua load-test buffer-test editor-test simple-test search-test fennel-mode-test fennel-tools-test dired-test package-test debugger-test condition-test advice-test inspector-test window-test tty-test desktop-test view-test ns-test workbench-test
 	@$(DRIVER) --eval '(in-ns :hello.init)' \
 	  --eval '(sim.target {:name :Boar :health 20 :max-health 80})' \
-	  --eval '(assert (and (= 1 greeted) (= 25 (unit.health-percent :target))))' \
+	  --eval '(assert (and (= 0 greeted) (= :Boar target.name) (= 25 (unit.health-percent :target))))' \
 	  --keys 'C-c b' --eval '(assert visible)' --screen --size 8x60 >/dev/null
 	@echo "ok   source TTY loads hello, simulates a target, evaluates and dispatches keys"
 

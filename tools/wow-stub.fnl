@@ -22,6 +22,9 @@
         (fn o.RegisterAllEvents [self] (set self.all-events true))
         (fn o.UnregisterAllEvents [self] (set self.events {}) (set self.all-events false))
         (fn o.SetScript [self what handler] (tset self.scripts what handler))
+        (fn o.HookScript [self what handler]
+          (let [prev (. self.scripts what)]
+            (self:SetScript what (fn [...] (when prev (prev ...)) (handler ...)))))
         (fn o.GetScript [self what] (. self.scripts what))
         (fn o.SetText [self text] (set self.text text))
         (fn o.GetText [self] self.text)
@@ -32,6 +35,9 @@
         (fn o.IsShown [self] self.shown)
         (fn o.SetSize [self width height] (set self.width width) (set self.height height))
         (fn o.SetPoint [self anchor parent relative x y]
+          (when (and (= anchor :CENTER) (= relative :CENTER))
+            (set self.anchor-x x)
+            (set self.anchor-y y))
           (when (and (= anchor :TOPLEFT) (= relative :TOPLEFT))
             (set self.offset-y (- y))))
         (fn o.GetHeight [self] self.height)

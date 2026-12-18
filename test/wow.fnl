@@ -17,6 +17,15 @@
   (tset _G name nil))
 (set _G.os wow-os)
 
+;; The terminal also uses the stub, but only the game has a minimap.
+(set _G.Minimap (w.stub))
+(_G.Minimap:SetSize 140 140)
+(set _G.Minimap.GetFrameLevel (fn [] 2))
+(set _G.Minimap.GetEffectiveScale (fn [] 0.75))
+(set _G.Minimap.GetCenter (fn [] (values 200 100)))
+(set _G.GetCursorPosition (fn [] (values 240 75)))
+(set _G.GameTooltip (w.stub))
+
 (local before (collect [k (pairs _G)] k true))
 
 (w.load-addon :FennelHello)

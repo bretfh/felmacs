@@ -3,6 +3,9 @@
             [wow.chat :as chat]
             [fe.editor :as ed]))
 
+;; Change false to true and press C-x C-e after the form to greet new targets.
+(def greet-targets false)
+
 (defvar greeted 0 "Number of greetings this session.")
 (defvar visible false "Whether the target badge is visible.")
 
@@ -15,7 +18,7 @@
   (chat.print (greet (if (= msg "") (unit.name :player) msg))))
 
 (defevent greet-target :PLAYER_TARGET_CHANGED []
-  (let [name (unit.name :target)]
+  (let [name (and greet-targets (unit.name :target))]
     (when name (chat.print (greet name)))))
 
 (defsignal target [:PLAYER_TARGET_CHANGED :UNIT_HEALTH]

@@ -1,3 +1,6 @@
+-- Read standalone fennel.lua on stdin and emit the WoW addon chunk on stdout.
+-- WoW passes the addon name and namespace, but has no Lua module loader.
+local bundle = [[
 local addon, ns = ...
 local package = {preload = {}, loaded = {}, searchers = {}, path = "", config = "/\n;\n?\n!\n-\n"}
 local function require(name)
@@ -11,3 +14,9 @@ local function require(name)
   return value
 end
 ns.fennel = (function(...)
+%s
+end)()
+]]
+
+local compiler = assert(io.read("*a")):gsub("\n$", "")
+assert(io.write(bundle:format(compiler)))

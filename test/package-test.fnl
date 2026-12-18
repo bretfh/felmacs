@@ -8,9 +8,27 @@
   (check "its files are in the fs under /pkg, shipped" (fs.shipped? "/pkg/hello/init.fnl"))
   (SlashCmdList.FELMACS_hello__hello "Bob")
   (check "its slash command works" (printed? "Hello, Bob!"))
-  (fire :PLAYER_TARGET_CHANGED)
-  (check "its event handler runs" (printed? "Hello, Target!"))
   (local hello (req :hello.init))
+  (fire :PLAYER_TARGET_CHANGED)
+  (check "target changes are quiet by default"
+         (and (= 1 hello.greeted) (not (printed? "Hello, Target!"))))
+  (let [previous e.current
+        b (e.visit "/pkg/hello/init.fnl")]
+    (e.switch b)
+    (fn evaluate-setting [value]
+      (let [form (.. "(def greet-targets " value ")")
+            text (b.text:gsub "%(def greet%-targets %a+%)" form)
+            (_ end-pos) (text:find form 1 true)]
+        (buffer.reset b text)
+        (buffer.goto b end-pos)
+        (e.keys-in "C-x C-e")
+        (fire :PLAYER_TARGET_CHANGED)))
+    (evaluate-setting "true")
+    (check "evaluating the setting enables target greetings" (printed? "Hello, Target!"))
+    (evaluate-setting "false")
+    (check "reevaluating false stops target greetings" (= 2 hello.greeted))
+    (e.switch previous)
+    (e.kill b))
   (local badge (. package.frames "hello/badge"))
   (e.keys-in "C-c b")
   (check "its key runs its command" (and (badge:IsShown) (e.echo:find "Greeted 2")))
@@ -18,6 +36,7 @@
   (check "a reload keeps its module state and reuses its frame"
          (and (= hello (req :hello.init)) (= hello.greeted 2) (= badge (. package.frames "hello/badge"))))
   (let [before hello.greeted]
+    (set hello.greet-targets true)
     (fire :PLAYER_TARGET_CHANGED)
     (check "and does not double its event handlers" (= hello.greeted (+ before 1))))
 

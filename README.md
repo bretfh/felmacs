@@ -12,7 +12,9 @@ Unzip `felmacs-<version>.zip` into `World of Warcraft/_<client>_/Interface/AddOn
 
 ## Use
 
-- `/fe` opens the editor.
+- Click the green **λ** on the lower-left rim of the minimap or type `/fe` to toggle the editor.
+- Drag the λ around the rim to move it. Felmacs remembers its position.
+- Click **−** beside the bottom-right resize grip to minimize. Reopening brings you back to the same buffer and prompt.
 - `/fnl (+ 1 2)` evaluates Fennel from chat.
 - Click the window to type; Esc gives the keys back to the game.
 
@@ -268,6 +270,11 @@ point Make at it. All paths can be overridden, for example
 make test LUA=/usr/bin/lua5.1 FENNEL_LUA="$HOME/lib/fennel.lua" \
   MONO_FONT=/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf
 ```
+
+Make runs [tools/bundle-fennel.lua](tools/bundle-fennel.lua) to turn the
+standalone `fennel.lua` into `fennel-wow.lua`. WoW lacks Lua's module loader,
+so the script gives Fennel a private `package` table and `require` for its
+bundled modules. The addon receives the compiler as `ns.fennel`.
 
 The checkout includes the Fennel and DejaVu notices in `licenses/`.
 Use `FENNEL_LICENSE` and `FONT_LICENSE` to override them.

@@ -120,6 +120,7 @@
   (let [session {:namespace :hello.init}
         before hello.greeted]
     (ns.eval "(reload :hello.init)" "*repl*" session)
+    (ns.eval "(def greet-targets true)" "*repl*" session)
     (fire :PLAYER_TARGET_CHANGED)
     (check "a REPL can reload its own namespace without duplicate handlers"
            (and (= hello (req :hello.init)) (= (+ 1 before) hello.greeted))))
